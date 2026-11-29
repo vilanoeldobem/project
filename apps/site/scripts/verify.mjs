@@ -201,14 +201,19 @@ function watch(page, label) {
 /** Assertions that must hold on every route, viewport and theme. */
 async function inspectRoute(page, label, mobile, home) {
   const facts = await page.evaluate(() => {
-    const interactive = [...document.querySelectorAll("a, button")].filter((element) => {
+    const interactive = [...document.querySelectorAll("a, button, summary")].filter((element) => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
       return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < rect.bottom && style.visibility !== "hidden";
     });
+    const headerCta = document.querySelector(".top__cta");
+    const headerCtaVisible = !!headerCta && headerCta.getBoundingClientRect().width > 0;
+    const navLinks = [...document.querySelectorAll(".nav-link")];
+    const heroCta = document.querySelector(".hero .actions .btn--primary")?.getBoundingClientRect();
     return {
       scrollWidth: document.documentElement.scrollWidth,
       innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
       gameLinks: [...document.querySelectorAll("a")].filter((a) => /Explorar a Vila|Entrar na Vila/.test(a.textContent ?? "")).map((a) => a.getAttribute("href")),
       anchors: [...document.querySelectorAll('a[href^="#"]')].map((a) => (a.getAttribute("href") ?? "").slice(1)).filter((id) => id.length > 0 && !document.getElementById(id)),
       images: [...document.images].map((image) => ({
@@ -216,6 +221,8 @@ async function inspectRoute(page, label, mobile, home) {
         ok: image.complete && image.naturalWidth > 0,
         width: image.getAttribute("width"),
         height: image.getAttribute("height"),
+        naturalWidth: image.naturalWidth,
+        naturalHeight: image.naturalHeight,
       })),
       small: interactive
         .map((element) => {
@@ -228,8 +235,15 @@ async function inspectRoute(page, label, mobile, home) {
         })
         .filter((entry) => entry.width < 44 || entry.height < 44),
       theme: document.documentElement.dataset.theme ?? "",
-      // Section links must be fully on screen: no sideways scroller, nothing clipped.
-      hiddenNav: [...document.querySelectorAll(".nav-link, .top__cta")]
+      headerCtaVisible,
+      headerHeight: Math.round(document.querySelector(".top")?.getBoundingClientRect().height ?? 0),
+      heroCtaTop: heroCta ? Math.round(heroCta.top) : null,
+      heroCtaBottom: heroCta ? Math.round(heroCta.bottom) : null,
+      dioramaSource: document.querySelector(".diorama__frame source")?.getAttribute("srcset") ?? "",
+      dioramaCurrent: document.querySelector(".diorama__img")?.currentSrc ?? "",
+      // Section links must be fully on screen: no sideways scroller, nothing clipped. The header
+      // CTA is only checked where it is meant to be visible (1024px and up).
+      hiddenNav: [...navLinks, ...(headerCtaVisible && headerCta ? [headerCta] : [])]
         .filter((link) => {
           const rect = link.getBoundingClientRect();
           return rect.width === 0 || rect.left < 0 || rect.right > window.innerWidth + 0.5;
@@ -256,7 +270,28 @@ async function inspectRoute(page, label, mobile, home) {
   check(!facts.navScrolls, `${label}: the section nav scrolls sideways`);
   // The brand is the in-test logo (IMPL-0029): header and footer, both loaded with explicit dimensions.
   if (home) {
+    check(
+      facts.headerCtaVisible === (facts.innerWidth >= 1024),
+      `${label}: header CTA visibility ${facts.headerCtaVisible} at ${facts.innerWidth}px`,
+    );
+    if (facts.innerWidth < 768) {
+      check(facts.headerHeight <= 200, `${label}: header is ${facts.headerHeight}px tall, expected at most 200`);
+    }
+    check(
+      facts.heroCtaTop !== null && facts.heroCtaTop >= 0 && facts.heroCtaBottom <= facts.innerHeight,
+      `${label}: hero CTA not fully in the first viewport (${facts.heroCtaTop}..${facts.heroCtaBottom} of ${facts.innerHeight})`,
+    );
     check(facts.logoImages.length === 2, `${label}: expected header and footer brand logo, got ${JSON.stringify(facts.logoImages)}`);
+    const logoImages = facts.images.filter((image) => /logo/i.test(image.src));
+    check(
+      logoImages.length === 2 && logoImages.every((image) => image.naturalWidth <= 192 && image.naturalHeight <= 192),
+      `${label}: brand logo still too large ${JSON.stringify(logoImages)}`,
+    );
+    check(
+      ["640w", "960w", "1440w"].every((width) => facts.dioramaSource.includes(width)) &&
+        /(?:-640|-960)\.webp$/.test(facts.dioramaCurrent),
+      `${label}: diorama is not using the responsive WebP set (${facts.dioramaSource} → ${facts.dioramaCurrent})`,
+    );
     check(facts.ogImage.endsWith("/img/brand-og.png"), `${label}: unexpected og:image ${facts.ogImage}`);
   }
   if (mobile) check(facts.small.length === 0, `${label}: targets under 44px ${JSON.stringify(facts.small.slice(0, 5))}`);
@@ -329,8 +364,11 @@ for (const [width, height, scheme] of [
   const stops = await keyboardStops(page);
   const masthead = stops.filter((stop) => stop.masthead);
 
-  // Skip link, brand, two comfort toggles, four section links and the CTA.
-  check(masthead.length === 9, `${label}: expected 9 masthead stops, got ${JSON.stringify(masthead.map((stop) => stop.label))}`);
+  // Skip link, brand, two comfort toggles, four section links and, from 1024px, the header CTA.
+  check(
+    masthead.length === (width < 1024 ? 8 : 9),
+    `${label}: expected ${width < 1024 ? 8 : 9} masthead stops, got ${JSON.stringify(masthead.map((stop) => stop.label))}`,
+  );
   check(stops.length > masthead.length, `${label}: keyboard never left the masthead`);
   for (const stop of stops) {
     check(stop.outlineStyle !== "none" && stop.outlineWidth >= 2, `${label}: no visible ring on ${stop.label}`);
@@ -435,6 +473,13 @@ for (const [width, height, scheme] of [
   check(!!backOn.first && backOn.first.painted > 0, "snow: switched back on but nothing painted");
   check(!!backOn.second && backOn.first?.hash !== backOn.second.hash, "snow: switched back on but the flakes do not move");
 
+  // The rationale is a native disclosure: closed by default, opened by its summary, no JS.
+  const why = page.locator(".why");
+  check((await why.getAttribute("open")) === null, "why: starts open");
+  await why.locator("summary").click();
+  check((await why.getAttribute("open")) !== null, "why: did not open");
+  check(await why.locator(".why__body p").first().isVisible(), "why: explanation not visible after opening");
+
   // Copy contract: the homepage must render the owner-supplied text and structure.
   const copy = await page.evaluate(() => {
     const text = (selector) => document.querySelector(selector)?.textContent?.replace(/\s+/g, " ").trim() ?? null;
@@ -502,6 +547,27 @@ for (const [width, height, scheme] of [
     check(clear, `nav: #${id} heading hidden under the sticky masthead`);
   }
 
+  check(problems.length === 0, problems.join(" | "));
+  await page.close();
+  await context.close();
+}
+
+/* --------------------------------------------- night band contrast, both themes */
+for (const scheme of ["light", "dark"]) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, colorScheme: scheme });
+  const page = await context.newPage();
+  const problems = watch(page, `night ${scheme}`);
+  await page.goto(`${base}/`, { waitUntil: "networkidle" });
+  await installHelpers(page);
+  await page.locator("#doacoes").scrollIntoViewIfNeeded();
+  const ratios = await page.evaluate(() => ({
+    heading: window.__verify.textContrast("#doacoes h2"),
+    body: window.__verify.textContrast("#doacoes .donation-body p"),
+    status: window.__verify.textContrast("#doacoes .donation-status"),
+  }));
+  for (const [name, ratio] of Object.entries(ratios)) {
+    check(ratio !== null && ratio >= 4.5, `night ${scheme}: ${name} contrast ${ratio}:1, needs 4.5:1`);
+  }
   check(problems.length === 0, problems.join(" | "));
   await page.close();
   await context.close();
@@ -619,9 +685,10 @@ for (const [width, height, scheme] of [
       width: document.documentElement.scrollWidth,
       viewport: window.innerWidth,
       hiddenNav: [...document.querySelectorAll(".nav-link, .top__cta")]
+        .filter((link) => link.getBoundingClientRect().width > 0)
         .filter((link) => {
           const rect = link.getBoundingClientRect();
-          return rect.width === 0 || rect.left < 0 || rect.right > window.innerWidth + 0.5;
+          return rect.left < 0 || rect.right > window.innerWidth + 0.5;
         })
         .map((link) => (link.textContent ?? "").trim()),
       navScrolls: [...document.querySelectorAll(".nav")].some((nav) => nav.scrollWidth > nav.clientWidth + 1),
@@ -641,16 +708,82 @@ for (const [width, height, scheme] of [
   check(overflow.stretched.width <= overflow.stretched.viewport, `stress content: overflow ${overflow.stretched.width} > ${overflow.stretched.viewport}`);
   check(stressProblems.length === 0, stressProblems.join(" | "));
 
+  // The same 200% text reflow at the desktop breakpoint with the sticky masthead.
+  const wide = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const widePage = await wide.newPage();
+  const wideProblems = watch(widePage, "zoom 1280");
+  await widePage.goto(`${base}/`, { waitUntil: "networkidle" });
+  const wideZoom = await widePage.evaluate(() => {
+    document.documentElement.style.fontSize = "32px";
+    const zoom = {
+      width: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+      hiddenNav: [...document.querySelectorAll(".nav-link, .top__cta")]
+        .filter((link) => link.getBoundingClientRect().width > 0)
+        .filter((link) => {
+          const rect = link.getBoundingClientRect();
+          return rect.left < 0 || rect.right > window.innerWidth + 0.5;
+        })
+        .map((link) => (link.textContent ?? "").trim()),
+      navScrolls: [...document.querySelectorAll(".nav")].some((nav) => nav.scrollWidth > nav.clientWidth + 1),
+    };
+    document.documentElement.style.fontSize = "";
+    return { zoom };
+  });
+  check(wideZoom.zoom.width <= wideZoom.zoom.viewport, `text zoom 200% 1280: overflow ${wideZoom.zoom.width} > ${wideZoom.zoom.viewport}`);
+  check(wideZoom.zoom.hiddenNav.length === 0, `text zoom 200% 1280: header links off screen ${JSON.stringify(wideZoom.zoom.hiddenNav)}`);
+  check(!wideZoom.zoom.navScrolls, "text zoom 200% 1280: the section nav scrolls sideways");
+  check(wideProblems.length === 0, wideProblems.join(" | "));
+  await widePage.close();
+  await wide.close();
+
   // Print styles: decorative layers dropped, content kept.
   await stressPage.emulateMedia({ media: "print" });
   const print = await stressPage.evaluate(() => {
     const snow = document.querySelector(".voxel-snow");
     const skyline = document.querySelector(".skyline");
-    return { snow: snow ? getComputedStyle(snow).display : "missing", skyline: skyline ? getComputedStyle(skyline).display : "missing" };
+    const night = document.querySelector(".section--night");
+    const nightHeading = night?.querySelector("h2");
+    return {
+      snow: snow ? getComputedStyle(snow).display : "missing",
+      skyline: skyline ? getComputedStyle(skyline).display : "missing",
+      nightBg: night ? getComputedStyle(night).backgroundColor : "missing",
+      nightHeading: nightHeading ? getComputedStyle(nightHeading).color : "missing",
+    };
   });
-  check(print.snow === "none" && print.skyline === "none", `print: decorations still printed ${JSON.stringify(print)}`);
+  check(
+    print.snow === "none" && print.skyline === "none" && print.nightBg === "rgb(255, 255, 255)" && print.nightHeading === "rgb(0, 0, 0)",
+    `print: decorations or night band not neutralised ${JSON.stringify(print)}`,
+  );
   await stressPage.close();
   await stress.close();
+}
+
+/* ------------------------------------------------------------ throttled 3G */
+{
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, colorScheme: "light" });
+  const page = await context.newPage();
+  const problems = watch(page, "3g");
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Network.enable");
+  await cdp.send("Network.emulateNetworkConditions", {
+    offline: false,
+    latency: 400,
+    downloadThroughput: (400 * 1024) / 8,
+    uploadThroughput: (400 * 1024) / 8,
+  });
+  await page.goto(`${base}/`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  await page.waitForSelector("h1", { state: "visible", timeout: 60_000 });
+  await page.waitForLoadState("load", { timeout: 60_000 });
+  const facts = await page.evaluate(() => ({
+    h1: !!document.querySelector("h1"),
+    width: document.documentElement.scrollWidth,
+    viewport: window.innerWidth,
+  }));
+  check(facts.h1 && facts.width <= facts.viewport, `3g: page unavailable or overflowing ${JSON.stringify(facts)}`);
+  check(problems.length === 0, problems.join(" | "));
+  await page.close();
+  await context.close();
 }
 
 await browser.close();

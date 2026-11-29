@@ -38,7 +38,7 @@ const THEME_COLOR: Record<Theme, string> = { light: "#0C3A30", dark: "#07201B" }
 interface Scene {
   id: string;
   label: string;
-  webp: string;
+  webpSet: string;
   jpg: string;
   alt: string;
   caption: string;
@@ -49,7 +49,7 @@ const SCENES: Scene[] = [
   {
     id: "praca",
     label: "Praça nevada",
-    webp: "/img/praca.webp",
+    webpSet: "/img/praca-640.webp 640w, /img/praca-960.webp 960w, /img/praca.webp 1440w",
     jpg: "/img/praca.jpg",
     alt: "A praça nevada da Vila em voxel art ao entardecer: árvore de Natal ao centro, cordões de lâmpadas coloridas, bonecos de neve, barracas do mercado e o ponto da doação global.",
     caption: "Praça nevada ao entardecer · árvore central, cordões de lâmpadas, bonecos de neve e o mercado.",
@@ -57,7 +57,7 @@ const SCENES: Scene[] = [
   {
     id: "noite",
     label: "Noite de neve",
-    webp: "/img/praca-noite.webp",
+    webpSet: "/img/praca-noite-640.webp 640w, /img/praca-noite-960.webp 960w, /img/praca-noite.webp 1440w",
     jpg: "/img/praca-noite.jpg",
     alt: "A praça da Vila sob neve forte à noite, com os cordões de lâmpadas acesos e a árvore iluminada ao centro.",
     caption: "Clima compartilhado · neve forte às 19h, com a praça iluminada pela mesma hora de São Paulo.",
@@ -65,12 +65,15 @@ const SCENES: Scene[] = [
   {
     id: "missoes",
     label: "Missões e visual",
-    webp: "/img/praca-missoes.webp",
+    webpSet: "/img/praca-missoes-640.webp 640w, /img/praca-missoes-960.webp 960w, /img/praca-missoes.webp 1440w",
     jpg: "/img/praca-missoes.jpg",
     alt: "Avatar em voxel de gorro vermelho, visto de costas, na praça nevada diante da árvore de Natal; ao lado, o ponto da doação global; no canto, o painel de missões marca 0 de 4 missões, nível 1 e 0 de 100 XP.",
     caption: "Missões da Vila · no canto, o painel mostra as missões, o nível e a experiência; adiante, a árvore e o ponto da doação global.",
   },
 ];
+
+/** The hero image column: 560px at 1200+, 45vw in the two-column layout, full width minus gutters below. */
+const IMAGE_SIZES = "(min-width: 1200px) 560px, (min-width: 1024px) 45vw, calc(100vw - 40px)";
 
 function readStored(key: string): string | null {
   try {
@@ -174,7 +177,7 @@ export function App() {
           {/* DOM order is the visual order at every width (WCAG 2.4.3): brand, comfort toggles, nav, CTA. */}
           <div className="top__row top__row--brand">
             <a className="brand" href="/" aria-label="Vila Noel do Bem — início">
-              <img className="brandmark" src="/logo-vilanoeldobem.png" width={380} height={360} alt="" />
+              <img className="brandmark" src="/logo-vilanoeldobem.png" width={96} height={91} alt="" />
             </a>
             {/* Toggle buttons: the name never changes, `aria-pressed` alone carries the state. */}
             <button
@@ -227,20 +230,8 @@ export function App() {
         <section className="hero" aria-labelledby="hero-title">
           <div className="hero__inner">
             <div className="hero__content">
-              <div className="hero__status">
-                <p className="status-pill">
-                  <VoxelClockIcon />
-                  <span>Hora na Vila (SP)</span>
-                  <strong>{now.time}</strong>
-                </p>
-                <p className="status-pill status-pill--muted">
-                  <span className="status-pill__dot" aria-hidden="true" />
-                  <span>{now.phase}</span>
-                </p>
-              </div>
-
-              <p className="hero__opening">Para quem quer se divertir. Para quem trabalha para fazer o bem.</p>
               <h1 id="hero-title">Um mundo para explorar. Um lugar para sua causa ser descoberta.</h1>
+              <p className="hero__opening">Para quem quer se divertir. Para quem trabalha para fazer o bem.</p>
               <p className="lead">
                 Entre em uma vila natalina em 3D, brinque gratuitamente e descubra, ao longo da experiência,
                 organizações que fazem a diferença. ONGs aprovadas poderão ter casinhas virtuais para apresentar seu
@@ -287,7 +278,7 @@ export function App() {
                   tabIndex={0}
                 >
                   <picture>
-                    <source srcSet={current.webp} type="image/webp" />
+                    <source srcSet={current.webpSet} sizes={IMAGE_SIZES} type="image/webp" />
                     <img
                       className="diorama__img"
                       src={current.jpg}
@@ -299,7 +290,20 @@ export function App() {
                     />
                   </picture>
                 </div>
-                <figcaption className="diorama__caption">{current.caption}</figcaption>
+                <figcaption className="diorama__meta">
+                  <div className="hero__status">
+                    <p className="status-pill">
+                      <VoxelClockIcon />
+                      <span>Hora na Vila (SP)</span>
+                      <strong>{now.time}</strong>
+                    </p>
+                    <p className="status-pill status-pill--muted">
+                      <span className="status-pill__dot" aria-hidden="true" />
+                      <span>{now.phase}</span>
+                    </p>
+                  </div>
+                  <span className="diorama__caption">{current.caption}</span>
+                </figcaption>
               </figure>
             </div>
           </div>
@@ -313,7 +317,7 @@ export function App() {
 
             <div className="paths">
               <article className="path">
-                <VoxelGameIcon size={36} />
+                <VoxelGameIcon size={48} />
                 <h3>Para visitantes: a diversão vem primeiro</h3>
                 <p>
                   Passeie pela vila e jogue no seu ritmo. Conforme as ONGs forem aprovadas e suas casinhas publicadas,
@@ -327,7 +331,7 @@ export function App() {
               </article>
 
               <article className="path">
-                <VoxelChaletHeartIcon size={36} />
+                <VoxelChaletHeartIcon size={48} />
                 <h3>Para ONGs: sua história merece um espaço próprio</h3>
                 <p>
                   Sua organização poderá apresentar seu trabalho em uma casinha virtual dentro da Vila. Para se
@@ -352,7 +356,7 @@ export function App() {
 
             <div className="offer-list">
               <article className="offer">
-                <VoxelPlazaIcon size={36} />
+                <VoxelPlazaIcon size={48} />
                 <div>
                   <h3>Uma nova forma de ser encontrada</h3>
                   <p>
@@ -363,7 +367,7 @@ export function App() {
               </article>
 
               <article className="offer">
-                <VoxelChaletHeartIcon size={36} />
+                <VoxelChaletHeartIcon size={48} />
                 <div>
                   <h3>Espaço para apresentar o que vocês fazem</h3>
                   <p>
@@ -374,7 +378,7 @@ export function App() {
               </article>
 
               <article className="offer">
-                <VoxelMissionIcon size={36} />
+                <VoxelMissionIcon size={48} />
                 <div>
                   <h3>Motivos para o público voltar</h3>
                   <p>
@@ -386,7 +390,7 @@ export function App() {
               </article>
 
               <article className="offer">
-                <VoxelClockIcon size={36} />
+                <VoxelClockIcon size={48} />
                 <div>
                   <h3>Um futuro caminho de apoio</h3>
                   <p>
@@ -409,6 +413,7 @@ export function App() {
               </p>
             </div>
 
+            <div className="apply-layout">
             <ol className="steps">
               <li>
                 <div>
@@ -465,24 +470,32 @@ export function App() {
                 </ol>
               </div>
 
-              <aside className="why" aria-labelledby="why-title">
-                <h3 id="why-title">Por que essas exigências existem?</h3>
-                <p>
-                  Quem ajuda precisa saber que a casinha representa uma ONG real. O CNPJ ativo, o tempo mínimo de
-                  existência e a análise documental ajudam a verificar a organização antes de sua aprovação. O meio
-                  confiável de confirmação permite conferir os valores destinados a ela.
-                </p>
-                <p>
-                  Esses cuidados protegem o caminho da doação: identificar quem recebe, confirmar o recebimento e
-                  apresentar com clareza os projetos da ONG na Vila.{" "}
-                  <strong>
-                    Comprovar que os recursos foram efetivamente usados nesses projetos exige também prestação de contas
-                    e evidências da aplicação dos valores.
-                  </strong>{" "}
-                  Essas regras ainda serão definidas; não afirmaremos que essa comprovação existe antes de poder
-                  realizá-la.
-                </p>
-              </aside>
+              <details className="why">
+                <summary className="why__summary">
+                  <span className="why__title">Por que essas exigências existem?</span>
+                  <span className="why__marker" aria-hidden="true">
+                    <VoxelArrowIcon />
+                  </span>
+                </summary>
+                <div className="why__body">
+                  <p>
+                    Quem ajuda precisa saber que a casinha representa uma ONG real. O CNPJ ativo, o tempo mínimo de
+                    existência e a análise documental ajudam a verificar a organização antes de sua aprovação. O meio
+                    confiável de confirmação permite conferir os valores destinados a ela.
+                  </p>
+                  <p>
+                    Esses cuidados protegem o caminho da doação: identificar quem recebe, confirmar o recebimento e
+                    apresentar com clareza os projetos da ONG na Vila.{" "}
+                    <strong>
+                      Comprovar que os recursos foram efetivamente usados nesses projetos exige também prestação de
+                      contas e evidências da aplicação dos valores.
+                    </strong>{" "}
+                    Essas regras ainda serão definidas; não afirmaremos que essa comprovação existe antes de poder
+                    realizá-la.
+                  </p>
+                </div>
+              </details>
+            </div>
             </div>
 
             <div className="apply-footer">
@@ -537,7 +550,7 @@ export function App() {
           </div>
         </section>
 
-        <section id="doacoes" className="section" aria-labelledby="doacoes-title">
+        <section id="doacoes" className="section section--night" aria-labelledby="doacoes-title">
           <div className="section__inner">
             <div className="donation-layout">
               <div className="section__intro">
@@ -626,7 +639,7 @@ export function App() {
       <VoxelVillageSkyline />
       <footer className="footer">
         <div className="footer__inner">
-          <img className="footer__logo" src="/logo-vilanoeldobem.png" width={380} height={360} alt="" />
+          <img className="footer__logo" src="/logo-vilanoeldobem.png" width={96} height={91} alt="" />
           <p className="footer__tagline">
             <strong>Vila Noel do Bem</strong> — Uma vila para brincar, descobrir causas e criar novas conexões.
           </p>

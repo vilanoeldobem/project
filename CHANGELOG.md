@@ -53,6 +53,7 @@ Cada versão indica o schema D1 que entrega.
 - Recuperada a proteção da nova emissão de Pix por conta e preparada a retomada da doação após o login no jogo, com confirmação de destino e valor.
 - A CI verifica a retomada do Pix global e por ONG em Chromium, incluindo duas abas, nova tentativa após a perda da resposta e escolha de um novo valor quando o rascunho expira ou o link abre em outro perfil.
 - O site público passa a usar o texto fornecido pelo proprietário em 2026-11-27, com a nova navegação, os dois caminhos, a candidatura de ONGs, as doações condicionais, as perguntas frequentes e o contato no rodapé; nenhuma doação ou candidatura foi habilitada.
+- O site público ganhou cabeçalho compacto no celular, a promessa antes da abertura, a CTA principal na primeira viewport, leitura mais leve, candidatura de ONGs em duas colunas, faixa noturna nas doações, imagens responsivas do diorama e logo de 96 px; o verificador cobre as novas garantias, inclusive zoom de texto a 200% e carga a 3G.
 
 ### Added — epílogo e pós-jogo (sessão 11)
 
