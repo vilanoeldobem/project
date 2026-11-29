@@ -1,12 +1,20 @@
+const STAGING_HOSTS = [
+  ["https://www.vilanoeldobem.com.br", "https://www-staging.vilanoeldobem.com.br"],
+  ["https://play.vilanoeldobem.com.br", "https://play-staging.vilanoeldobem.com.br"],
+] as const;
+
+/** Rewrites production links in any text asset for the isolated staging build. */
+export function stagingText(text: string): string {
+  return STAGING_HOSTS.reduce((out, [from, to]) => out.replaceAll(from, to), text);
+}
+
 // The game and website share the same analytics markup. Keep login-fragment.js in
 // place so mail links are consumed even when the analytics block is omitted.
 // Build-time only: shared by the three Vite configs, not runtime app code and not packages/shared.
 export function stagingHtml(html: string): string {
-  return html
+  return stagingText(html)
     .replace("<title>", "<title>Homologação · ")
-    .replace(/<!-- analytics:start -->[\s\S]*?<!-- analytics:end -->/, "")
-    .replaceAll("https://www.vilanoeldobem.com.br", "https://www-staging.vilanoeldobem.com.br")
-    .replaceAll("https://play.vilanoeldobem.com.br", "https://play-staging.vilanoeldobem.com.br");
+    .replace(/<!-- analytics:start -->[\s\S]*?<!-- analytics:end -->/, "");
 }
 
 /** Static assets for non-production pages with Google Fonts and no tracking scripts. */
@@ -35,6 +43,10 @@ export function stagingHeaders(serviceOrigins: string[] = []): string {
   Cache-Control: no-store, no-transform
 
 /index.html
+  Cache-Control: no-store, no-transform
+
+/index.md
+  Content-Type: text/markdown; charset=utf-8
   Cache-Control: no-store, no-transform
 
 /assets/*
