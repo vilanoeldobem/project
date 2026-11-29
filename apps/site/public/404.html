@@ -12,7 +12,7 @@
     <script src="/theme.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500..700&amp;family=Nunito:wght@400..800&amp;display=swap" rel="stylesheet" />
     <style>
       :root {
         color-scheme: light;
@@ -75,6 +75,10 @@
         box-sizing: border-box;
       }
 
+      html {
+        scrollbar-color: var(--leaf) var(--canvas-snow);
+      }
+
       body {
         margin: 0;
         min-height: 100vh;
@@ -84,12 +88,18 @@
         padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
         font-family: "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
         font-size: 1rem;
+        font-weight: 400;
         line-height: 1.6;
         color: var(--text);
+        caret-color: var(--action);
         background:
           radial-gradient(120% 70% at 50% 0%, var(--canvas-snow), transparent 60%),
           linear-gradient(180deg, var(--canvas-snow), var(--canvas) 65%);
         -webkit-font-smoothing: antialiased;
+      }
+
+      a {
+        text-underline-offset: 0.22em;
       }
 
       ::selection {
@@ -131,13 +141,15 @@
         line-height: 1.15;
         letter-spacing: -0.015em;
         text-wrap: balance;
+        overflow-wrap: anywhere;
       }
 
       p {
         margin: 0;
         max-width: 42ch;
         color: var(--text-soft);
-        font-weight: 700;
+        font-weight: 600;
+        text-wrap: pretty;
       }
 
       .actions {
@@ -160,12 +172,16 @@
         background: transparent;
         color: var(--text);
         font-family: inherit;
-        font-weight: 900;
+        font-weight: 800;
         font-size: 1rem;
         line-height: 1.2;
         text-align: center;
         text-decoration: none;
         transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+      }
+
+      .btn:active {
+        transform: translateY(1px);
       }
 
       .btn--primary {
@@ -220,6 +236,12 @@
         .flake--3 {
           animation-duration: 11s;
           animation-delay: -6s;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .btn:active {
+          transform: none;
         }
       }
 

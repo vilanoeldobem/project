@@ -132,6 +132,14 @@
   --space-6: 24px;
   --space-8: 32px;
   --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+
+  --text-meta: 0.875rem;
+  --text-body: 1rem;
+  --text-lead: 1.0625rem;
+  --text-h1: clamp(1.8rem, 5vw, 3.4rem);
+  --text-h2: clamp(1.55rem, 3.4vw, 2.35rem);
 
   --font-display: "Fredoka", "Nunito", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-sans: "Nunito", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -140,6 +148,8 @@
   --text-on-action: #fdf9ef; /* cream on --action-primary, 6.8:1 */
   --border-on-pine: oklch(0.95 0.02 170 / 0.35);
   --tint-on-pine: oklch(0.95 0.02 170 / 0.14);
+  --tint-on-pine-strong: oklch(0.805 0.115 82 / 0.22);
+  --surface-night: var(--surface-masthead);
 
   --radius-sm: 8px;
   --radius-md: 12px;
@@ -168,6 +178,7 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   font-size: 1rem;
+  font-weight: 400;
   line-height: 1.6;
   color: var(--text-primary);
   background: var(--canvas);
@@ -182,12 +193,14 @@ body {
 [data-theme="dark"] body {
   line-height: 1.62;
   letter-spacing: 0.005em;
+  font-weight: 500;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) body {
     line-height: 1.62;
     letter-spacing: 0.005em;
+    font-weight: 500;
   }
 }
 
@@ -208,6 +221,10 @@ h3 {
 p {
   margin: 0;
   text-wrap: pretty;
+}
+
+strong {
+  font-weight: 700;
 }
 
 ul,
@@ -287,7 +304,7 @@ button {
   border-radius: var(--radius-md);
   background: var(--surface-elevated);
   color: var(--text-primary);
-  font-weight: 800;
+  font-weight: 700;
   text-decoration: none;
   box-shadow: var(--shadow-soft);
 }
@@ -338,7 +355,7 @@ button {
   width: 100%;
   max-width: var(--container);
   margin-inline: auto;
-  padding-block: max(var(--space-3), env(safe-area-inset-top)) var(--space-2);
+  padding-block: max(var(--space-2), env(safe-area-inset-top)) var(--space-2);
   padding-inline: var(--gutter);
 }
 
@@ -362,7 +379,7 @@ button {
 
 .brandmark {
   display: block;
-  height: 48px;
+  height: 44px;
   width: auto;
 }
 
@@ -397,12 +414,13 @@ button {
   padding-inline: var(--space-3);
   border-radius: var(--radius-sm);
   color: var(--text-on-pine-muted);
-  font-weight: 800;
-  font-size: 0.95rem;
+  font-weight: 700;
+  font-size: var(--text-body);
   line-height: 1.25;
   text-align: center;
   text-decoration: none;
   white-space: normal;
+  overflow-wrap: anywhere;
   transition: color 140ms var(--ease), background-color 140ms var(--ease);
 }
 
@@ -411,7 +429,8 @@ button {
   flex: none;
 }
 
-.top__cta {
+.top .top__cta {
+  display: none;
   flex: none;
   max-width: 100%;
 }
@@ -428,11 +447,15 @@ button {
   border-radius: 999px;
   background: transparent;
   color: var(--text-on-pine);
-  font-weight: 800;
-  font-size: 0.9rem;
+  font-weight: 700;
+  font-size: var(--text-body);
   line-height: 1.2;
   cursor: pointer;
   transition: background-color 140ms var(--ease), color 140ms var(--ease), border-color 140ms var(--ease);
+}
+
+.chip-btn:active {
+  transform: translateY(1px);
 }
 
 .chip-btn__icon {
@@ -441,7 +464,7 @@ button {
 }
 
 .chip-btn[aria-pressed="true"] {
-  background: oklch(0.805 0.115 82 / 0.22);
+  background: var(--tint-on-pine-strong);
   border-color: var(--accent-gold);
   color: var(--text-on-pine);
 }
@@ -466,7 +489,7 @@ button {
   background: var(--surface-elevated);
   color: var(--text-primary);
   font-family: var(--font-sans);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 1rem;
   line-height: 1.2;
   text-align: center;
@@ -501,7 +524,7 @@ button {
   min-height: 44px;
   padding-block: var(--space-2);
   padding-inline: var(--space-4);
-  font-size: 0.95rem;
+  font-size: var(--text-body);
 }
 
 @media (hover: hover) {
@@ -580,7 +603,7 @@ button {
 /* ------------------------------------------------------------------- hero */
 .hero {
   position: relative;
-  padding-block: clamp(32px, 6vw, 80px) clamp(40px, 7vw, 88px);
+  padding-block: clamp(var(--space-6), 5vw, var(--space-16)) clamp(var(--space-8), 6vw, var(--space-24));
   background:
     radial-gradient(120% 80% at 84% 6%, oklch(0.9 0.08 82 / 0.22), transparent 62%),
     linear-gradient(180deg, var(--canvas-snow), var(--canvas) 72%);
@@ -600,7 +623,7 @@ button {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -623,8 +646,8 @@ button {
   border-radius: 999px;
   background: var(--surface-elevated);
   color: var(--text-primary);
-  font-size: 0.9rem;
-  font-weight: 800;
+  font-size: var(--text-body);
+  font-weight: 700;
   line-height: 1.4;
 }
 
@@ -632,7 +655,7 @@ button {
   white-space: nowrap;
   font-family: var(--font-mono);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: var(--text-body);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
   color: var(--text-primary);
@@ -652,7 +675,7 @@ button {
 }
 
 .hero h1 {
-  font-size: clamp(1.9rem, 5vw, 3.4rem);
+  font-size: var(--text-h1);
   line-height: 1.08;
   letter-spacing: -0.02em;
   max-width: 22ch;
@@ -661,7 +684,7 @@ button {
 .lead {
   max-width: min(var(--measure), 100%);
   font-size: 1.125rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.55;
   color: var(--text-secondary);
 }
@@ -670,20 +693,23 @@ button {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-3);
-  margin-block-start: var(--space-2);
+  margin-block-start: 0;
 }
 
 /* Opening statement above the h1: a full sentence, not an eyebrow. */
 .hero__opening {
   max-width: 46ch;
   color: var(--text-secondary);
-  font-size: 1.0625rem;
-  font-weight: 800;
+  font-size: var(--text-lead);
+  font-weight: 600;
   line-height: 1.5;
 }
 
 /* ---------------------------------------------------------------- diorama */
 .hero__diorama {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
   min-width: 0;
 }
 
@@ -714,8 +740,8 @@ button {
   background: transparent;
   color: var(--text-secondary);
   font-family: var(--font-sans);
-  font-weight: 800;
-  font-size: 0.85rem;
+  font-weight: 700;
+  font-size: var(--text-body);
   line-height: 1.25;
   cursor: pointer;
   transition: background-color 140ms var(--ease), color 140ms var(--ease);
@@ -750,17 +776,24 @@ button {
   border-radius: var(--radius-md);
 }
 
+.diorama__meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
 .diorama__caption {
+  display: block;
   padding-inline: var(--space-1);
   color: var(--text-secondary);
-  font-size: 0.875rem;
-  font-weight: 700;
+  font-size: var(--text-meta);
+  font-weight: 500;
   line-height: 1.5;
 }
 
 /* --------------------------------------------------------------- sections */
 .section {
-  padding-block: clamp(44px, 7vw, 88px);
+  padding-block: clamp(var(--space-12), 6vw, var(--space-24));
 }
 
 .section--tonal {
@@ -784,20 +817,20 @@ button {
 
 /* More space above a heading than below it. */
 .section h2 {
-  font-size: clamp(1.55rem, 3.4vw, 2.35rem);
+  font-size: var(--text-h2);
 }
 
 .section__lead {
   max-width: var(--measure);
   color: var(--text-secondary);
-  font-size: 1.0625rem;
-  font-weight: 700;
+  font-size: var(--text-lead);
+  font-weight: 600;
 }
 
 .note {
   color: var(--text-secondary);
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: var(--text-body);
+  font-weight: 500;
   line-height: 1.55;
 }
 
@@ -808,11 +841,15 @@ button {
   gap: var(--space-2);
   max-width: 100%;
   min-height: 44px;
-  font-weight: 900;
+  font-weight: 700;
   color: var(--accent-gold-strong);
   text-decoration-line: underline;
   text-decoration-thickness: 2px;
   transition: color 140ms var(--ease);
+}
+
+.inline-cta:active {
+  transform: translateY(1px);
 }
 
 .inline-cta__arrow {
@@ -882,7 +919,7 @@ button {
 }
 
 .offer h3 {
-  font-size: 1.15rem;
+  font-size: 1.2rem;
 }
 
 .offer p {
@@ -918,7 +955,7 @@ button {
   background: var(--surface-masthead);
   color: var(--text-on-pine);
   font-family: var(--font-mono);
-  font-size: 0.95rem;
+  font-size: 1rem;
   font-weight: 600;
   line-height: 1;
 }
@@ -933,11 +970,16 @@ button {
   color: var(--text-secondary);
 }
 
+.apply-layout {
+  display: grid;
+  gap: var(--space-8);
+}
+
 .apply-check {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-8);
-  margin-block-start: var(--space-12);
+  margin-block-start: 0;
 }
 
 .apply-check h3 {
@@ -950,27 +992,64 @@ button {
 }
 
 .why {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: block;
   padding: var(--space-6);
   border: 1px solid var(--border-subtle);
-  border-block-start: 3px solid var(--accent-gold);
   border-radius: var(--radius-md);
   background: var(--surface-tonal);
 }
 
-.why h3 {
-  font-size: 1.1rem;
+.why__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  cursor: pointer;
+  list-style: none;
 }
 
-.why p {
-  color: var(--text-secondary);
-  font-size: 0.95rem;
+.why__summary::-webkit-details-marker {
+  display: none;
 }
 
-.why strong {
+.why__title {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  font-weight: 600;
+  line-height: 1.2;
   color: var(--text-primary);
+  text-wrap: balance;
+}
+
+.why__marker {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent-gold-strong);
+  transform: rotate(90deg);
+  transition: transform 180ms var(--ease);
+}
+
+.why[open] .why__marker {
+  transform: rotate(-90deg);
+}
+
+.why__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-block-start: var(--space-3);
+}
+
+.why__body p {
+  color: var(--text-secondary);
+  font-size: var(--text-body);
+  line-height: 1.6;
+}
+
+.why__body strong {
+  color: var(--text-primary);
+  font-weight: 700;
 }
 
 .apply-footer {
@@ -1046,7 +1125,7 @@ button {
   content: counter(visit);
   color: var(--accent-gold-strong);
   font-family: var(--font-mono);
-  font-size: 0.9rem;
+  font-size: 1rem;
   font-weight: 600;
 }
 
@@ -1079,7 +1158,7 @@ button {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--surface-elevated);
-  font-weight: 800;
+  font-weight: 700;
 }
 
 .donation-status svg {
@@ -1097,6 +1176,31 @@ button {
 .donation-body p {
   color: var(--text-secondary);
   font-size: 1.0625rem;
+}
+
+.section--night {
+  background: var(--surface-night);
+  color: var(--text-on-pine);
+}
+
+.section--night h2 {
+  color: var(--text-on-pine);
+}
+
+.section--night .donation-body p {
+  color: var(--text-on-pine-muted);
+  font-weight: 500;
+  line-height: 1.65;
+}
+
+.section--night .donation-status {
+  background: var(--tint-on-pine);
+  border-color: var(--border-on-pine);
+  color: var(--text-on-pine);
+}
+
+.section--night .donation-status svg {
+  color: var(--accent-gold);
 }
 
 /* -------------------------------------------------------------------- FAQ */
@@ -1120,7 +1224,7 @@ button {
 }
 
 .faq__item h3 {
-  font-size: 1.05rem;
+  font-size: 1.1rem;
 }
 
 .faq__item p {
@@ -1181,7 +1285,7 @@ button {
 .cta-banner p {
   max-width: 46ch;
   color: var(--text-secondary);
-  font-weight: 700;
+  font-weight: 600;
 }
 
 /* ---------------------------------------------------------------- skyline */
@@ -1211,14 +1315,13 @@ button {
 
 .footer p {
   margin: 0;
-  font-weight: 800;
 }
 
 .footer__tagline {
   max-width: 58ch;
   color: var(--text-on-pine-muted);
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: var(--text-body);
+  font-weight: 600;
   line-height: 1.6;
 }
 
@@ -1233,7 +1336,7 @@ button {
   max-width: 100%;
   overflow-wrap: anywhere;
   color: var(--text-on-pine);
-  font-weight: 900;
+  font-weight: 800;
   text-decoration-thickness: 2px;
 }
 
@@ -1245,38 +1348,58 @@ button {
 
 .footer__copy {
   color: var(--text-on-pine-muted);
-  font-size: 0.9rem;
-  font-weight: 700;
+  font-size: var(--text-meta);
+  font-weight: 500;
 }
 
 /* ------------------------------------------------------------- breakpoints */
-@media (min-width: 640px) {
-  .diorama__tab {
-    font-size: 0.9rem;
+/* Hero: the action pair comes before the long explanation on phones. */
+@media (max-width: 639px) {
+  .hero__content {
+    gap: var(--space-3);
+  }
+
+  .hero__content .actions {
+    order: 3;
+  }
+
+  .hero__content .lead {
+    order: 4;
+    font-size: var(--text-body);
+  }
+
+  .hero__opening {
+    font-size: var(--text-body);
+  }
+
+  .actions .btn {
+    width: 100%;
   }
 }
 
-/* Icon-only comfort chips keep the 44px target while the brand mark keeps its room. */
-@media (max-width: 349px) {
-  .chip-btn__label {
-    display: none;
-  }
-
-  .chip-btn {
-    padding-inline: var(--space-2);
-  }
-}
-
-/* On small screens the section links read as a wrapping chip bar. */
 @media (max-width: 767px) {
+  .nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 4px;
+  }
+
   .nav-link {
+    justify-content: center;
+    padding-inline: var(--space-2);
     background: var(--tint-on-pine);
   }
 }
 
 @media (min-width: 768px) {
   .top__bar {
+    padding-block: var(--space-3);
     gap: var(--space-2) var(--space-3);
+  }
+
+  .brandmark {
+    height: 48px;
   }
 
   .paths {
@@ -1295,7 +1418,7 @@ button {
 
   .apply-check {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-12);
+    gap: var(--space-8);
     align-items: start;
   }
 
@@ -1349,6 +1472,10 @@ button {
 }
 
 @media (min-width: 1024px) {
+  .top .top__cta {
+    display: inline-flex;
+  }
+
   .nav-link {
     padding-inline: var(--space-2);
   }
@@ -1361,6 +1488,18 @@ button {
   .hero h1 {
     font-size: clamp(2rem, 2.9vw, 3.05rem);
     max-width: 24ch;
+  }
+
+  .apply-layout {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: clamp(var(--space-8), 5vw, var(--space-16));
+    align-items: start;
+  }
+
+  .apply-check {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+    margin-block-start: 0;
   }
 }
 
@@ -1418,8 +1557,14 @@ button {
   }
 
   .btn:active,
+  .chip-btn:active,
+  .inline-cta:active,
   .inline-cta__arrow {
     transform: none;
+  }
+
+  .why__marker {
+    transition: none;
   }
 }
 
@@ -1455,6 +1600,10 @@ button {
   .donation-status,
   .criteria-list {
     border-width: 2px;
+  }
+
+  .section--night {
+    --text-on-pine-muted: var(--text-on-pine);
   }
 }
 
@@ -1504,7 +1653,9 @@ button {
   .top,
   .footer,
   .cta-banner,
-  .section--tonal {
+  .section--tonal,
+  .section--night,
+  .section--night .donation-status {
     background: #fff;
     color: #000;
   }
@@ -1516,6 +1667,16 @@ button {
   .criteria-list {
     background: #fff;
     box-shadow: none;
+  }
+
+  .section--night .donation-status {
+    border-color: #000;
+  }
+
+  .section--night h2,
+  .section--night .donation-body p,
+  .section--night .donation-status svg {
+    color: #000;
   }
 
   a {
