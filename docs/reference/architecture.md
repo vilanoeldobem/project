@@ -479,6 +479,13 @@ Preferências do visitante ficam em `vila.site.theme.v1` e `vila.site.snow.v1` (
 teclado e contraste do anel de foco, o que a neve pinta (ligada, desligada, movimento reduzido), zoom de texto,
 cores forçadas, contraste alto, página sem JavaScript e impressão.
 
+Descoberta por agentes: `public/robots.txt` traz as regras de rastreamento, o `Content-Signal` e o `Sitemap`;
+`public/sitemap.xml` lista a URL canônica; `public/index.md` é a representação em Markdown; e `public/_headers`
+publica `Link` com `describedby` para o sitemap e `alternate` para o Markdown na página inicial. O Worker
+(`worker/index.ts`, `worker/markdown.ts`) serve `/index.md` quando `/` ou `/index.html` aceita `text/markdown`
+(`Vary: Accept`, sem cache), mantendo o HTML como padrão. O build de homologação substitui os três arquivos:
+`robots.txt` com `Disallow: /`, sitemap no host de homologação e Markdown com os links de homologação.
+
 ## 7. Limites entre apps
 
 - **Imports:** apps nunca importam uns dos outros. O que for usado por mais de um app vai para `packages/shared`, que
