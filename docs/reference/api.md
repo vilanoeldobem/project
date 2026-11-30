@@ -521,6 +521,7 @@ vazio enquanto o envio estiver desligado).
 | | `city` | 2 a 60 caracteres |
 | 2. Documentos e comprovações | `declarations` | `{activeCnpj, oneYear, fundsConfirmable}`, os três `true` (os três critérios do DEC-015) |
 | | `fundsConfirmation` | como os recursos podem ser confirmados, 20 a 1000 caracteres |
+| 1. Dados da organização | `socialLinks` | opcional, objeto com URLs HTTPS públicas para `instagram`, `facebook`, `tiktok`, `youtube` e `linkedin`. Visível ao responsável e à administração. |
 | | `paymentMethod`, `donationUrl` | A ONG escolhe `abacatepay` (padrão) ou `external_link`. O link HTTPS público é obrigatório na segunda opção. A preferência fica disponível na candidatura privada e no detalhe administrativo, inclusive com `/config.donations` desligado. Um reenvio sem escolha explícita preserva a rota já salva. O recebimento continua sujeito à configuração e conferência da administração. |
 | 3. Resumo para análise | `summary` | 20 a 280 caracteres para avaliação da candidatura |
 | | `description` | 50 a 2000 caracteres |
@@ -582,6 +583,7 @@ Os limites vêm de `FILE_RULES` em `packages/shared/src/accounts/files.ts`, usad
 | Método e rota | Requisição | Resposta |
 |---|---|---|
 | `POST /ngo/application/files?kind=logo\|document` | corpo = os bytes do arquivo; `Content-Type` = formato do arquivo; `X-Vila-Account` = id da conta | `201 {file, revision}` |
+| `POST /ngo/application/files?kind=social_contract` | contrato social opcional em PDF de até 5 MB, corpo binário com `Content-Type: application/pdf` e `X-Vila-Account`. Requer a migração 0018 e `NGO_SOCIAL_CONTRACT_ENABLED`. | `201 {file, revision}` |
 | `GET /ngo/application/files/:id` | — | os bytes (só os da própria candidatura) |
 | `DELETE /ngo/application/files/:id` | `X-Vila-Account` | `200 {revision}` |
 | `GET /admin/applications/:id/files/:fileId` | — | os bytes (admin) |

@@ -21,6 +21,7 @@
 import type { AdminLot, ApplicationPage, ApplicationSummary } from "@vila/shared/accounts/contract";
 
 import { newId } from "./crypto";
+import { socialContractBucket } from "./files";
 import { HttpError, json, NO_STORE, readJson } from "./http";
 import { APPLICATION_QUERY, applicationSnapshot, applicationView, privateApplicationView, type NgoRow } from "./ngo";
 import { requireAdmin } from "./session";
@@ -92,7 +93,10 @@ export async function getApplicationAdmin(request: Request, env: Env, id: string
     )
     .bind(`ngo:${id}`)
     .all();
-  return json({ application: await privateApplicationView(env, row), applicant, history: results, files }, { headers: NO_STORE });
+  return json({
+    application: await privateApplicationView(env, row), applicant, history: results, files,
+    ...(socialContractBucket(env) ? { socialContractUploads: true } : {}),
+  }, { headers: NO_STORE });
 }
 
 export async function decide(request: Request, env: Env, id: string): Promise<Response> {

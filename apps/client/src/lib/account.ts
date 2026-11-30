@@ -92,7 +92,7 @@ export const api = {
   postEvents: (owner: string, events: Array<{ missionId: string; eventId: string }>) =>
     call<{ progress: Progress }>("POST", "/progress/events", { accountId: owner, events }),
   /** `files` is missing in the answer of an API older than IMPL-0017. */
-  application: () => call<Pick<OwnApplication, "application"> & { files?: ApplicationFile[] }>("GET", "/ngo/application"),
+  application: () => call<Omit<OwnApplication, "files"> & { files?: ApplicationFile[] }>("GET", "/ngo/application"),
   submitApplication: (a: NgoApplication, revision: number) =>
     call<{ application: Application; files?: ApplicationFile[] }>("POST", "/ngo/application", { ...a, accountId: accountId(), revision }),
   ngoPublicProfile: (signal?: AbortSignal) => call<{ profile: OwnNgoPublicProfile }>("GET", "/ngo/public-profile", undefined, {}, signal),
@@ -104,8 +104,8 @@ export const api = {
    * Sends a file of the caller's application (IMPL-0017): the body is the file itself, so the account goes in a
    * header. (The copy is for `fetch`, which takes a view of a plain `ArrayBuffer` only.)
    */
-  uploadFile: (kind: FileKind, type: FileType, bytes: Uint8Array) =>
-    request("POST", `/ngo/application/files?kind=${kind}`, { Accept: "application/json", "Content-Type": type, "X-Vila-Account": accountId() }, new Uint8Array(bytes)).then(
+  uploadFile: (kind: FileKind, type: FileType, bytes: Uint8Array, owner = accountId()) =>
+    request("POST", `/ngo/application/files?kind=${kind}`, { Accept: "application/json", "Content-Type": type, "X-Vila-Account": owner }, new Uint8Array(bytes)).then(
       (res) => res.json() as Promise<FileUploaded>
     ),
   deleteFile: (id: string) => call<{ revision: number }>("DELETE", `/ngo/application/files/${id}`, undefined, { "X-Vila-Account": accountId() }),

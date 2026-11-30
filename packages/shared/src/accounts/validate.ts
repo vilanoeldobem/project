@@ -83,7 +83,18 @@ export interface NgoPublicProfile extends NgoPresentation {
   contactEmail: string;
 }
 
+export const NGO_SOCIAL_NETWORKS = {
+  instagram: "Instagram",
+  facebook: "Facebook",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  linkedin: "LinkedIn",
+} as const;
+
+export type NgoSocialLinks = Partial<Record<keyof typeof NGO_SOCIAL_NETWORKS, string>>;
+
 export interface NgoApplication extends NgoPresentation {
+  socialLinks?: NgoSocialLinks;
   // 1. Dados da organização
   name: string;
   cnpj: string; // digits only
@@ -225,6 +236,21 @@ export function validateApplication(
     if (link.url) value.donationUrl = link.url;
     else errors.donationUrl = link.error;
   }
+  if (raw.socialLinks !== undefined) {
+    const links = raw.socialLinks;
+    if (!links || typeof links !== "object" || Array.isArray(links)) {
+      errors.socialLinks = "Informe os links das redes sociais nos campos indicados.";
+    } else {
+      value.socialLinks = {};
+      for (const network of Object.keys(NGO_SOCIAL_NETWORKS) as Array<keyof NgoSocialLinks>) {
+        const input = (links as Record<string, unknown>)[network];
+        if (input === undefined || (typeof input === "string" && !input.trim())) continue;
+        const checked = validateExternalDonationUrl(input);
+        if (checked.url) value.socialLinks[network] = checked.url;
+        else errors.socialLinks ??= `Informe um link HTTPS público e válido para ${NGO_SOCIAL_NETWORKS[network]}.`;
+      }
+    }
+  }
   // An id of the plan in force (the square or a ring): never parsed, so a new ring needs no change here.
   if (!lotById(value.lotId)) errors.lotId = "Escolha um terreno disponível.";
   return { value, errors };
@@ -236,6 +262,7 @@ export const APPLICATION_STEP: Record<keyof NgoApplication, 1 | 2 | 3 | 4> = {
   cnpj: 1,
   openedOn: 1,
   city: 1,
+  socialLinks: 1,
   declarations: 2,
   fundsConfirmation: 2,
   summary: 3,

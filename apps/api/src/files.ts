@@ -1,9 +1,8 @@
 /**
- * Files of an NGO application in R2 (IMPL-0017): one logo and up to five supporting documents. PROPOSTA: on
- * only when NGO_FILES_ENABLED = "true" and the bucket is bound (binding `FILES`); the list of documents an NGO
- * must send is PENDENTE (PEN-019), so none is required or named.
+ * Files of an NGO application in R2 (IMPL-0017): the logo, supporting documents and a private social contract.
+ * The general uploads and the social contract have independent switches and share the private `FILES` bucket.
  *
- *   POST   /ngo/application/files?kind=logo|document   raw bytes, `Content-Type` = the file's → 201 {file, revision}
+ *   POST   /ngo/application/files?kind=logo|document|social_contract   raw bytes, `Content-Type` = the file's → 201 {file, revision}
  *   GET    /ngo/application/files/:id                  → the bytes (the applicant's own)
  *   DELETE /ngo/application/files/:id                  → {revision}
  *   GET    /admin/applications/:id/files/:fileId       → the bytes (admin; reading a document is audited)
@@ -47,9 +46,10 @@ const COLUMNS = "id, ngo_id, kind, content_type, size, created_at";
 
 /** The bucket, when the feature is on. Uploads, the applicant's own reads and the public logo depend on both. */
 export const filesBucket = (env: Env): R2Bucket | null => (env.NGO_FILES_ENABLED === "true" && env.FILES ? env.FILES : null);
+export const socialContractBucket = (env: Env): R2Bucket | null => (env.NGO_SOCIAL_CONTRACT_ENABLED === "true" && env.FILES ? env.FILES : null);
 
-function requireBucket(env: Env): R2Bucket {
-  const bucket = filesBucket(env);
+function requireBucket(env: Env, kind?: FileKind): R2Bucket {
+  const bucket = kind === "social_contract" ? socialContractBucket(env) : filesBucket(env) ?? (kind === undefined ? socialContractBucket(env) : null);
   if (!bucket) throw new HttpError(404, "files_disabled");
   return bucket;
 }
@@ -144,7 +144,7 @@ export async function recoverFileUploads(request: Request, env: Env, ngoId?: str
 const MINE = "EXISTS (SELECT 1 FROM ngos WHERE id = ? AND file_write_token = ?)";
 
 export async function uploadFile(request: Request, env: Env, url: URL): Promise<Response> {
-  const bucket = requireBucket(env);
+  requireBucket(env);
   const user = await requireUser(request, env);
   if (!user.verified_at) throw new HttpError(403, "not_verified");
   assertAccountHeader(request, user);
@@ -153,6 +153,7 @@ export async function uploadFile(request: Request, env: Env, url: URL): Promise<
 
   const kind = url.searchParams.get("kind");
   if (!isFileKind(kind)) throw new HttpError(400, "bad_kind");
+  const bucket = requireBucket(env, kind);
   const rule = FILE_RULES[kind];
   const refuse = (status: number, error: Parameters<typeof fileErrorText>[0]) => new HttpError(status, error, { file: fileErrorText(error, kind) });
   const declared = (request.headers.get("Content-Type") ?? "").split(";")[0].trim().toLowerCase();
@@ -167,7 +168,12 @@ export async function uploadFile(request: Request, env: Env, url: URL): Promise<
   await assertChangeBudget(env, app.id);
   if (kind !== "logo") {
     const held = await db.prepare("SELECT COUNT(*) AS n FROM ngo_files WHERE ngo_id = ? AND kind = ?").bind(app.id, kind).first<{ n: number }>();
-    if ((held?.n ?? 0) >= rule.maxCount) throw new HttpError(409, "too_many_files", { file: `Uma candidatura pode ter até ${rule.maxCount} documentos. Remova um para enviar outro.` });
+    if ((held?.n ?? 0) >= rule.maxCount) {
+      const message = kind === "social_contract"
+        ? "Já existe um contrato social. Remova o arquivo atual para enviar outro."
+        : `Uma candidatura pode ter até ${rule.maxCount} documentos. Remova um para enviar outro.`;
+      throw new HttpError(409, "too_many_files", { file: message });
+    }
   }
 
   let bytes: Uint8Array;
@@ -242,6 +248,7 @@ export async function deleteFile(request: Request, env: Env, fileId: string): Pr
   const app = await myApplication(env, user.id);
   const row = app ? await db.prepare(`SELECT ${COLUMNS} FROM ngo_files WHERE id = ? AND ngo_id = ?`).bind(fileId, app.id).first<FileRow>() : null;
   if (!app || !row) throw new HttpError(404, "not_found");
+  requireBucket(env, row.kind);
   // After a withdrawal (IMPL-0020, PROPOSTA) the applicant may still remove their own files, never add one.
   if (!filesRemovable(app.withdrawn_at ? "withdrawn" : app.status)) throw new HttpError(409, "application_locked");
   await assertChangeBudget(env, app.id);
@@ -354,7 +361,7 @@ function serve(object: R2ObjectBody, row: FileRow, extra: Record<string, string>
 
 /** The applicant reads their own file back. */
 export async function downloadOwnFile(request: Request, env: Env, fileId: string): Promise<Response> {
-  const bucket = requireBucket(env);
+  requireBucket(env);
   const user = await requireUser(request, env);
   const row = await env.DB!.prepare(
     `SELECT f.id, f.ngo_id, f.kind, f.content_type, f.size, f.created_at FROM ngo_files f JOIN ngos n ON n.id = f.ngo_id WHERE f.id = ? AND n.applicant_id = ?`
@@ -362,6 +369,7 @@ export async function downloadOwnFile(request: Request, env: Env, fileId: string
     .bind(fileId, user.id)
     .first<FileRow>();
   if (!row) throw new HttpError(404, "not_found");
+  const bucket = requireBucket(env, row.kind);
   return serve(await load(bucket, row), row);
 }
 
@@ -376,7 +384,7 @@ export async function downloadFileAdmin(request: Request, env: Env, ngoId: strin
   if (!row) throw new HttpError(404, "not_found");
   // The audit row is written only when there are bytes to hand over, and before they leave.
   const object = await load(bucket, row);
-  if (row.kind === "document")
+  if (row.kind !== "logo")
     await db
       .prepare("INSERT INTO audit_events (id, actor, action, subject, detail) VALUES (?, ?, 'ngo.file_read', ?, ?)")
       .bind(newId(), admin.id, `ngo:${ngoId}`, JSON.stringify({ kind: row.kind, file: fileId }))
@@ -386,7 +394,7 @@ export async function downloadFileAdmin(request: Request, env: Env, ngoId: strin
 
 /** Public: the logo of a published NGO, and only that. Anything else about the NGO's files answers 404. */
 export async function publicLogo(request: Request, env: Env, ngoId: string): Promise<Response> {
-  const bucket = requireBucket(env);
+  const bucket = requireBucket(env, "logo");
   if (!env.DB) throw new HttpError(503, "db_unavailable");
   const row = await env.DB.prepare(
     `SELECT f.id, f.ngo_id, f.kind, f.content_type, f.size, f.created_at FROM ngo_files f JOIN ngos n ON n.id = f.ngo_id
@@ -421,7 +429,7 @@ export async function removeFilesOfAccount(env: Env, userId: string): Promise<D1
   // DELETE /me has already frozen owner mutations and administrative decisions with files_deleting.
   // The lot rule reads no table newer than 0003. It cannot change under this erasure: decisions (but rejection,
   // which never applies to a published NGO) and withdrawals are refused while `files_deleting` is set.
-  const DOOMED = `FROM ngo_files f JOIN ngos n ON n.id = f.ngo_id WHERE n.applicant_id = ? AND (f.kind = 'document' OR n.status != 'published'
+  const DOOMED = `FROM ngo_files f JOIN ngos n ON n.id = f.ngo_id WHERE n.applicant_id = ? AND (f.kind != 'logo' OR n.status != 'published'
     OR NOT EXISTS (SELECT 1 FROM lots l WHERE l.ngo_id = n.id AND l.state = 'published'))`;
   const PHOTOS = "FROM ngo_photos p JOIN ngos n ON n.id = p.ngo_id WHERE n.applicant_id = ?";
   let results: Array<{ id: string; ngo_id: string }> = [];

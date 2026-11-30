@@ -105,6 +105,15 @@ describe("NGO application (P12; DEC-015)", () => {
     expect(errors.declarations).toBeDefined();
   });
 
+  it("keeps optional public HTTPS links for recognized social networks", () => {
+    const input = { instagram: " https://instagram.example/ong-teste/ ", facebook: "", other: "https://example.com" };
+    const result = validateApplication({ ...VALID_APP, socialLinks: input }, TODAY);
+    expect(result.errors).toEqual({});
+    expect(result.value.socialLinks).toEqual({ instagram: input.instagram.trim() });
+    expect(validateApplication({ ...VALID_APP, socialLinks: { tiktok: "http://localhost/" } }, TODAY).errors.socialLinks).toMatch(/TikTok/);
+    expect(validateApplication(VALID_APP, TODAY).value).not.toHaveProperty("socialLinks");
+  });
+
   it("keeps the requested donation mode, validating only the external link", () => {
     const base = { ...VALID_APP, summary: "Apoio escolar às crianças da comunidade." };
     // Omitted: AbacatePay, as every application sent before IMPL-0023.

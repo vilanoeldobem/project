@@ -32,11 +32,15 @@ const details = (file: ApplicationFile) => `${fileTypeLabel(file.contentType)} �
 export function ApplicationFiles({
   status,
   files,
+  generalUploads = true,
+  socialContractUploads = false,
   onChange,
   onStale,
 }: {
   status: ApplicationStatus;
   files: ApplicationFile[];
+  generalUploads?: boolean;
+  socialContractUploads?: boolean;
   /** After a change the API accepted: the new list and the application's new revision. */
   onChange: (files: ApplicationFile[], revision: number) => void;
   /** The application or its files changed elsewhere: read them again. */
@@ -47,6 +51,7 @@ export function ApplicationFiles({
   const removable = filesRemovable(status);
   const logo = files.find((f) => f.kind === "logo");
   const documents = files.filter((f) => f.kind === "document");
+  const contract = files.find((f) => f.kind === "social_contract");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState<{ at: FileKind | "list"; text: string } | null>(null);
@@ -92,7 +97,9 @@ export function ApplicationFiles({
       // Images go without their metadata (place, device): `checkFile` returned them clean.
       const sent = await api.uploadFile(kind, check.type, check.bytes);
       onChange(withFile(files, sent.file), sent.revision);
-      return kind === "logo" ? "Logo enviado." : `Documento ${documents.length + 1} enviado.`;
+      if (kind === "logo") return "Logo enviado.";
+      if (kind === "social_contract") return "Contrato social enviado.";
+      return `Documento ${documents.length + 1} enviado.`;
     });
   };
 
@@ -109,7 +116,7 @@ export function ApplicationFiles({
   const download = (file: ApplicationFile, position: number) => (e: { currentTarget: HTMLElement }) =>
     void run(e.currentTarget, "list", async () => {
       save(await api.fileBlob(file.id), fileDownloadName(file, position));
-      return `Documento ${position} baixado.`;
+      return file.kind === "social_contract" ? "Contrato social baixado." : `Documento ${position} baixado.`;
     });
 
   const at = (where: FileKind | "list") => (error?.at === where ? error.text : undefined);
@@ -117,6 +124,27 @@ export function ApplicationFiles({
   return (
     <section className="files" aria-labelledby="files-title" aria-busy={busy}>
       <h3 id="files-title">Arquivos da candidatura</h3>
+      {socialContractUploads && (
+        <section aria-labelledby="contract-title">
+          <h4 id="contract-title">Contrato social</h4>
+          {contract ? (
+            <div className="file">
+              <span className="file__name"><strong>Contrato social enviado</strong><small>{details(contract)}</small></span>
+              <button type="button" className="btn btn--small" disabled={busy} onClick={download(contract, 1)}>Baixar contrato social</button>
+              {removable && (
+                <button type="button" className="btn btn--small" disabled={busy} onClick={remove(contract, "Contrato social")}>Remover contrato social</button>
+              )}
+            </div>
+          ) : editable ? (
+            <Field label="Anexar contrato social (PDF, opcional)" hint={fileHint("social_contract")} error={at("social_contract")}>
+              <input type="file" accept={fileAccept("social_contract")} disabled={busy} onChange={send("social_contract")} />
+            </Field>
+          ) : (
+            <p className="note">Nenhum contrato social anexado.</p>
+          )}
+        </section>
+      )}
+      {generalUploads && <>
       {editable ? (
         <p className="note">Enviar arquivos é opcional. Só você e a administração da Vila veem os documentos. O logo só fica público se a organização for aprovada.</p>
       ) : status === "withdrawn" ? (
@@ -190,6 +218,7 @@ export function ApplicationFiles({
         ) : (
           <p className="note">A candidatura já tem {maxDocuments} documentos. Remova um para enviar outro.</p>
         ))}
+      </>}
 
       {at("list") && (
         <p className="form__error" role="alert">
