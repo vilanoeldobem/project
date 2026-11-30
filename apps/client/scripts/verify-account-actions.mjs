@@ -192,6 +192,8 @@ try {
     assert.equal(requests.some(r=>r.path==="/donations/pix"),false);
     if(enabled){
       await goto("");
+      await open("lot");
+      await page.getByRole("dialog",{name:"Associação de teste"}).waitFor();
       await open("missions");
       await page.getByRole("button",{name:/Concluir missão: Visite/}).click();
       assert.equal(await page.evaluate(()=>window.review.store.getState().progress.xp),50);
