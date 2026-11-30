@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import seed from "../../../../migrations/0002_seed_lots.sql?raw";
 import expansion from "../../../../migrations/0012_village_expansion.sql?raw";
 
-import { applyEvent, EMPTY_PROGRESS, levelOf, MISSIONS } from "./progress";
+import { applyEvent, attainableLevel, EMPTY_PROGRESS, levelOf, MISSIONS } from "./progress";
 import { clampToWorld, LOTS, TREE_KEEP_OUT, WORLD_RADIUS } from "./world";
 
 describe("missions (DEC-042)", () => {
@@ -31,6 +31,14 @@ describe("missions (DEC-042)", () => {
   it("level 2 is reachable without donating", () => {
     const total = MISSIONS.reduce((s, m) => s + m.xp, 0);
     expect(levelOf(total)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("counts the always-on games and the quest catalog in the ceiling", () => {
+    expect([attainableLevel(false), attainableLevel(true)]).toEqual([9, 14]);
+  });
+
+  it("leaves the v1 engine without the new play missions", () => {
+    expect(applyEvent(EMPTY_PROGRESS, "minigame-sino-afinado", "win").progress).toBe(EMPTY_PROGRESS);
   });
 });
 

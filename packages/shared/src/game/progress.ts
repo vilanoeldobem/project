@@ -17,6 +17,7 @@
  */
 import type { Quest } from "./quests";
 import { QUESTS, questState } from "./quests";
+import { MINIGAME_MILESTONES, MINIGAME_PLAY_MISSIONS } from "./quests-v2/minigames";
 
 export type Track = "explore" | "play" | "causes";
 
@@ -57,12 +58,14 @@ export const XP_PER_LEVEL = 100;
 export const levelOf = (xp: number) => Math.floor(xp / XP_PER_LEVEL) + 1;
 
 /**
- * The highest level a player can reach with everything that is open: the four missions, plus the quest
- * catalog when the quests are on (they are off in production). What asks for a higher level asks for
- * something nobody can do yet, and must say so.
+ * The highest level a player can reach with everything that is open: the four missions, the always-on
+ * minigame play XP and mastery milestones, plus the quest catalog when the quests are on. What asks for a
+ * higher level asks for something nobody can do yet, and must say so.
  */
+const xpOf = (entries: readonly { xp: number }[]) => entries.reduce((sum, entry) => sum + entry.xp, 0);
+
 export const attainableLevel = (quests: boolean): number =>
-  levelOf(MISSIONS.reduce((xp, m) => xp + m.xp, 0) + (quests ? QUESTS.reduce((xp, q) => xp + q.xp, 0) : 0));
+  levelOf(xpOf(MISSIONS) + xpOf(MINIGAME_PLAY_MISSIONS) + xpOf(MINIGAME_MILESTONES) + (quests ? xpOf(QUESTS) : 0));
 
 export interface ApplyResult {
   progress: Progress;

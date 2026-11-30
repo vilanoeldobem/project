@@ -243,6 +243,7 @@ export function GameSound() {
       if (e.type === "step") audio.footstep(e.surface, Math.min(e.speed / MOTION.maxSpeed, 1), e.left);
       else if (e.type === "gift") audio.chime();
       else if (e.type === "mission") audio.jingle();
+      else if (e.type === "game") audio.gameCue(e.cue);
     });
     return () => {
       off();

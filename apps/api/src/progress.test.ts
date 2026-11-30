@@ -278,3 +278,31 @@ describe("quests-v2 planner", () => {
     expect((await post([{ missionId: "v2-test", eventId: "accept" }])).status).toBe(400);
   });
 });
+
+describe("minigame play events", () => {
+  it("knows the four ids of every play mission", () => {
+    const known = knownEventsFor(STORY_CATALOG);
+    for (const id of ["win", "win-calma", "win-normal", "win-desafio"]) {
+      expect(known["play-memory"].has(id)).toBe(true);
+      expect(known["minigame-sino-afinado"].has(id)).toBe(true);
+    }
+    expect(known["minigame-sino-afinado"].has("win-hard")).toBe(false);
+  });
+
+  it("plans the play events, settles the mastery milestones and deduplicates a resend", () => {
+    const games = ["sino-afinado", "fio-do-tempo", "treno-na-neve", "coro-dos-nomes", "mapa-das-estrelas"];
+    const batch: Event[] = [
+      ...games.map((id) => ({ missionId: `minigame-${id}`, eventId: "win" })),
+      ...games.map((id) => ({ missionId: `minigame-${id}`, eventId: "win-desafio" })),
+    ];
+    const first = planProgress(STORY_CATALOG, [], batch);
+    expect(first.planned.size).toBe(10);
+    expect(first.progress.xp).toBe(5 * 25 + 50 + 100);
+    expect(first.progress.completed["minigame-marco-5"]).toBe(true);
+    expect(first.progress.completed["minigame-marco-desafio"]).toBe(true);
+    const stored = [...first.planned.values()].map((event) => ({ mission_id: event.missionId, event_id: event.eventId }));
+    const again = planProgress(STORY_CATALOG, stored, batch);
+    expect(again.planned.size).toBe(0);
+    expect(again.progress.xp).toBe(first.progress.xp);
+  });
+});

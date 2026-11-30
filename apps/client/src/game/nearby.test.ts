@@ -8,16 +8,18 @@ import { createBody, MOTION } from "@vila/shared/game/motion";
 import { createNavField, createRoute, planRoute, stepWalk } from "@vila/shared/game/navigation";
 import { EMPTY_PROGRESS, type Progress } from "@vila/shared/game/progress";
 import type { StoryQuest, StoryWorld } from "@vila/shared/game/quests-v2/types";
-import { BILLBOARDS, lotFront, LOTS, PATH_GRAPH, PLACE_INTERACT_DISTANCE, RESIDENTIAL_PLOTS, SHOPS, SPAWN } from "@vila/shared/game/world";
+import { BILLBOARDS, lotFront, LOTS, PATH_GRAPH, PLACE_INTERACT_DISTANCE, RESIDENTIAL_PLOTS, SHOPS, SITES, SPAWN } from "@vila/shared/game/world";
+import { MINIGAME_SITES } from "@vila/shared/game/minigame-sites";
+import { STORY_WORLD } from "@vila/shared/game/quests-v2/world";
 
 import { sceneColliders } from "../scene/sceneColliders";
-import { NEARBY_KEEP, pickNearby, PLOT_KEEP_SPEED, PLOT_STILL_SPEED, storyNearby } from "./nearby";
+import { NEARBY_KEEP, pickNearby, PLOT_KEEP_SPEED, PLOT_STILL_SPEED, STORY_NEARBY, storyNearby } from "./nearby";
 import { type Nearby } from "./store";
 
 const COLLIDERS = sceneColliders(new Set(), false);
 const FIELD = createNavField(COLLIDERS);
 const node = (id: string) => PATH_GRAPH.nodes.find((n) => n.id === id)!;
-const name = (n: Nearby) => (!n ? null : n.kind === "plot" ? n.plotId : n.kind === "shop" ? n.shopId : n.kind === "billboard" ? n.billboardId : n.kind === "lot" ? n.lotId : n.kind);
+const name = (n: Nearby) => (!n ? null : n.kind === "plot" ? n.plotId : n.kind === "shop" ? n.shopId : n.kind === "billboard" ? n.billboardId : n.kind === "lot" ? n.lotId : n.kind === "site" ? n.siteId : n.kind === "minigame" ? n.gameId : n.kind);
 /** The first version's rule: every place offered on the move, and no memory of what was on offer. */
 const before = (x: number, z: number) => pickNearby(x, z, 0, false, EMPTY_PROGRESS, null);
 
@@ -206,5 +208,40 @@ describe("story v2 targets", () => {
     expect(pickNearby(40, 40, 0, false, EMPTY_PROGRESS, null, null, story)).toEqual({ kind: "npc", npcId: "story-npc" });
     expect(pickNearby(45, 45, 0, false, active, null, null, story)).toEqual({ kind: "quest", interactionId: "v2-event" });
     expect(pickNearby(45, 45, 0, false, EMPTY_PROGRESS, null, null, story)).toBeNull();
+  });
+});
+
+describe("village minigame anchors", () => {
+  it("offers each game at its anchor and keeps the place at its own front", () => {
+    for (const site of MINIGAME_SITES) {
+      expect(name(pickNearby(site.point.x, site.point.z, 0, false, EMPTY_PROGRESS, null)), site.gameId).toBe(site.gameId);
+      const shop = SHOPS.find((entry) => entry.id === site.locationId);
+      if (shop) expect(name(pickNearby(shop.door.x, shop.door.z, 0, false, EMPTY_PROGRESS, null)), shop.id).toBe(shop.id);
+      const place = SITES.find((entry) => entry.id === site.locationId);
+      if (place) expect(name(pickNearby(place.front.x, place.front.z, 0, false, EMPTY_PROGRESS, null)), place.id).toBe(place.id);
+    }
+  });
+
+  it("switches from one anchor to the next after a jump", () => {
+    let previous: Nearby = null;
+    for (const site of MINIGAME_SITES) {
+      previous = pickNearby(site.point.x, site.point.z, 0, false, EMPTY_PROGRESS, previous);
+      expect(name(previous), site.gameId).toBe(site.gameId);
+    }
+  });
+
+  it("keeps every anchor reachable on foot from the spawn", () => {
+    for (const site of MINIGAME_SITES) {
+      const { end } = walk(SPAWN, site.point);
+      expect(name(end), site.gameId).toBe(site.gameId);
+    }
+  });
+
+  it("still offers every anchor with all story characters open", () => {
+    const all = new Set(STORY_WORLD.npcs.map((npc) => npc.id));
+    for (const site of MINIGAME_SITES) {
+      const near = pickNearby(site.point.x, site.point.z, 0, false, EMPTY_PROGRESS, null, null, STORY_NEARBY, all);
+      expect(name(near), site.gameId).toBe(site.gameId);
+    }
   });
 });

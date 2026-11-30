@@ -2,6 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { GameSummary } from "./GameSummary";
 import { StoryGamePanel } from "./StoryGamePanel";
 
 describe("story game panel", () => {
@@ -27,5 +28,41 @@ describe("story game panel", () => {
     expect(html).toContain("Verão");
     expect(html).toContain("Flor de degelo");
     expect(html).toContain("Plante cada flor na estação certa do jardim.");
+  });
+});
+
+describe("new village boards", () => {
+  it.each([
+    ["oficina-dos-presentes", "craft"],
+    ["correio-do-polo", "deduce"],
+    ["lanternas-da-praca", "recall"],
+    ["balanca-da-feira", "balance"],
+    ["mosaico-do-coreto", "mosaic"],
+  ] as const)("%s renders its dedicated board and the calm controls", (gameId, kind) => {
+    const html = renderToStaticMarkup(<StoryGamePanel gameId={gameId} />);
+    expect(html).toContain(`data-board-kind="${kind}"`);
+    expect(html).toContain("Conferir");
+    expect(html).toContain("Pular minijogo (3 tentativas)");
+  });
+});
+
+describe("win summary", () => {
+  it("shows the difficulty, the moves and the XP once", () => {
+    const html = renderToStaticMarkup(
+      <GameSummary title="Lanternas da Praça" difficulty="desafio" moves={12} attempts={2} xp={25} firstWin onAgain={() => {}} onVillage={() => {}} />
+    );
+    expect(html).toContain("Muito bem!");
+    expect(html).toContain("Lanternas da Praça concluído no modo Desafio.");
+    expect(html).toContain("Movimentos: 12 · Tentativas: 2");
+    expect(html).toContain("+25 XP recebido.");
+    expect(html).toContain("Jogar novamente");
+    expect(html).toContain("Voltar à Vila");
+  });
+
+  it("says the first win was already received", () => {
+    const html = renderToStaticMarkup(
+      <GameSummary title="Sino Afinado" difficulty="normal" moves={4} attempts={1} xp={0} firstWin={false} onAgain={() => {}} onVillage={() => {}} />
+    );
+    expect(html).toContain("A primeira vitória já está registrada.");
   });
 });

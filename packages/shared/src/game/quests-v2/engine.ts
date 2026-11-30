@@ -12,6 +12,7 @@
  */
 import type { ApplyResult, Mission, Progress } from "../progress";
 import type { InventoryItem, QuestState } from "../quests";
+import { isMinigameEventId, isMinigamePlayMission, settleMinigameMilestonesIn } from "./minigames";
 import type { CatalogQuest, StoryCatalog } from "./types";
 
 const seenKey = (questId: string, eventId: string) => `${questId}:${eventId}`;
@@ -75,7 +76,12 @@ export function activeInventoryIn(catalog: StoryCatalog, p: Progress): Inventory
 
 function applyQuickEvent(p: Progress, mission: Mission, eventId: string): ApplyResult {
   const key = `${mission.id}:${eventId}`;
-  if (p.seen[key] || p.completed[mission.id]) return { progress: p };
+  if (p.seen[key]) return { progress: p };
+  // A quick mission already done still records a canonical play event (a difficulty win after the first win),
+  // never XP again; unknown extra ids stay ignored, so the stored log cannot grow without bound.
+  if (p.completed[mission.id]) {
+    return isMinigameEventId(eventId) ? { progress: { ...p, seen: { ...p.seen, [key]: true } } } : { progress: p };
+  }
   const count = Math.min((p.counters[mission.id] ?? 0) + 1, mission.target);
   const done = count >= mission.target;
   return {
@@ -122,7 +128,11 @@ function applyQuestEvent(catalog: StoryCatalog, p: Progress, quest: CatalogQuest
 export function applyEventIn(catalog: StoryCatalog, p: Progress, missionId: string, eventId: string): ApplyResult {
   const key = `${missionId}:${eventId}`;
   const quick = catalog.quickMissions.find((m) => m.id === missionId);
-  if (quick) return applyQuickEvent(p, quick, eventId);
+  if (quick) {
+    const result = applyQuickEvent(p, quick, eventId);
+    if (result.progress === p || !isMinigamePlayMission(missionId) || !isMinigameEventId(eventId)) return result;
+    return { ...result, progress: settleMinigameMilestonesIn(catalog, result.progress) };
+  }
   const quest = questById(catalog, missionId);
   if (!quest || p.seen[key] || p.completed[missionId]) return { progress: p };
   return applyQuestEvent(catalog, p, quest, eventId);

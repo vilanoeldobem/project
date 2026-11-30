@@ -1,13 +1,30 @@
-/** The ten minigames and the shared accessibility contract. */
+/** The fifteen minigames, their village binding, the play XP and the mastery milestones. */
 import { describe, expect, it } from "vitest";
 
-import { MINIGAMES, minigameForInteraction } from "./minigames";
+import { EMPTY_PROGRESS, type Progress } from "../progress";
+import { NPCS } from "../world";
+import { isUnlockedIn } from "../cosmetics-v2";
+import { COSMETICS_V2 } from "../cosmetics-v2";
+import { LIFE_NAMES } from "../life-dialogue";
+import { applyEventIn, STORY_CATALOG } from "./catalog";
+import {
+  MINIGAME_MILESTONES,
+  MINIGAME_PLAY_MISSIONS,
+  MINIGAMES,
+  gameById,
+  minigameCounters,
+  minigameForInteraction,
+  type MinigameId,
+} from "./minigames";
 import { STORY_WORLD } from "./world";
 
+const win = (p: Progress, id: MinigameId, eventId = "win") =>
+  applyEventIn(STORY_CATALOG, p, gameById(id)!.playMissionId, eventId).progress;
+
 describe("minigames", () => {
-  it("has ten unique ids and keeps the memory event", () => {
-    expect(MINIGAMES).toHaveLength(10);
-    expect(new Set(MINIGAMES.map((game) => game.id)).size).toBe(10);
+  it("has fifteen unique ids and keeps the memory event", () => {
+    expect(MINIGAMES).toHaveLength(15);
+    expect(new Set(MINIGAMES.map((game) => game.id)).size).toBe(15);
     expect(MINIGAMES.find((game) => game.id === "jogo-da-memoria")?.eventId).toBe("memory-win");
   });
 
@@ -18,6 +35,91 @@ describe("minigames", () => {
       expect(game.difficulties).toEqual(["calma", "normal", "desafio"]);
       expect(game.eventId.length).toBeGreaterThan(0);
     }
+  });
+
+  it("binds every game to a place, a host and a play mission", () => {
+    for (const game of MINIGAMES) {
+      expect(game.locationId, game.id).not.toBe("");
+      expect(game.locationLabel, game.id).not.toBe("");
+      expect(game.hostName, game.id).not.toBe("");
+      expect(game.hostRole, game.id).not.toBe("");
+      expect(game.flavor.length, game.id).toBeGreaterThan(10);
+      expect(["memoria", "musica", "logica", "oficina", "natureza"]).toContain(game.category);
+      expect(game.playMissionId, game.id).toBe(game.id === "jogo-da-memoria" ? "play-memory" : `minigame-${game.id}`);
+      expect(game.playXp, game.id).toBe(game.id === "jogo-da-memoria" ? 40 : 25);
+    }
+  });
+
+  it("names a host that exists in the village cast or the story cast", () => {
+    const known = new Set<string>([
+      ...NPCS.map((npc) => `${npc.name}|${npc.role}`),
+      ...STORY_WORLD.npcs.map((npc) => `${npc.name}|${npc.role}`),
+      ...Object.values(LIFE_NAMES).filter((who): who is NonNullable<typeof who> => Boolean(who)).map((who) => `${who.name}|${who.role}`),
+    ]);
+    for (const game of MINIGAMES) expect(known.has(`${game.hostName}|${game.hostRole}`), game.id).toBe(true);
+  });
+
+  it("has one play mission per first win and the four mastery milestones", () => {
+    expect(MINIGAME_PLAY_MISSIONS).toHaveLength(14);
+    expect(new Set(MINIGAME_PLAY_MISSIONS.map((mission) => mission.id)).size).toBe(14);
+    expect(MINIGAME_PLAY_MISSIONS.every((mission) => mission.track === "play" && mission.target === 1 && mission.xp === 25)).toBe(true);
+    expect(MINIGAME_PLAY_MISSIONS.some((mission) => mission.id === "play-memory")).toBe(false);
+    expect(MINIGAME_MILESTONES.map((milestone) => [milestone.id, milestone.counterKey, milestone.threshold, milestone.xp])).toEqual([
+      ["minigame-marco-5", "minigame-wins", 5, 50],
+      ["minigame-marco-10", "minigame-wins", 10, 75],
+      ["minigame-marco-15", "minigame-wins", 15, 120],
+      ["minigame-marco-desafio", "minigame-challenge-wins", 5, 100],
+    ]);
+    expect(MINIGAME_MILESTONES.map((milestone) => milestone.reward)).toEqual([
+      null,
+      null,
+      { kind: "cosmetic", cosmeticId: "special-minigame-lights" },
+      { kind: "cosmetic", cosmeticId: "back-minigame-sash" },
+    ]);
+  });
+});
+
+describe("play XP and mastery", () => {
+  it("grants the first win once and records the difficulty event without XP again", () => {
+    let p = EMPTY_PROGRESS;
+    p = win(p, "sino-afinado");
+    expect(p.xp).toBe(25);
+    const repeated = applyEventIn(STORY_CATALOG, p, "minigame-sino-afinado", "win");
+    expect(repeated.progress).toBe(p);
+    p = win(p, "sino-afinado", "win-calma");
+    expect(p.xp).toBe(25);
+    expect(p.seen["minigame-sino-afinado:win-calma"]).toBe(true);
+    expect(minigameCounters(p)["minigame-challenge-wins"]).toBe(0);
+  });
+
+  it("settles five and ten distinct wins, then all fifteen and the challenge", () => {
+    const five = ["sino-afinado", "fio-do-tempo", "treno-na-neve", "coro-dos-nomes", "mapa-das-estrelas"] as const;
+    let p = EMPTY_PROGRESS;
+    for (const id of five) p = win(p, id);
+    expect(p.xp).toBe(125 + 50);
+    expect(p.completed["minigame-marco-5"]).toBe(true);
+    for (const id of five) p = win(p, id, "win-desafio");
+    expect(p.xp).toBe(125 + 50 + 100);
+    expect(p.completed["minigame-marco-desafio"]).toBe(true);
+
+    let all = EMPTY_PROGRESS;
+    for (const game of MINIGAMES) all = win(all, game.id);
+    expect(all.xp).toBe(635);
+    expect(all.completed["minigame-marco-5"]).toBe(true);
+    expect(all.completed["minigame-marco-10"]).toBe(true);
+    expect(all.completed["minigame-marco-15"]).toBe(true);
+    for (const id of five) all = win(all, id, "win-desafio");
+    expect(all.xp).toBe(735);
+    expect(all.completed["minigame-marco-desafio"]).toBe(true);
+  });
+
+  it("unlocks the two free cosmetics only with their milestones", () => {
+    const lights = COSMETICS_V2.find((item) => item.id === "special-minigame-lights")!;
+    const sash = COSMETICS_V2.find((item) => item.id === "back-minigame-sash")!;
+    expect(isUnlockedIn(COSMETICS_V2, lights, EMPTY_PROGRESS)).toBe(false);
+    expect(isUnlockedIn(COSMETICS_V2, sash, EMPTY_PROGRESS)).toBe(false);
+    expect(isUnlockedIn(COSMETICS_V2, lights, { ...EMPTY_PROGRESS, completed: { "minigame-marco-15": true } })).toBe(true);
+    expect(isUnlockedIn(COSMETICS_V2, sash, { ...EMPTY_PROGRESS, completed: { "minigame-marco-desafio": true } })).toBe(true);
   });
 });
 

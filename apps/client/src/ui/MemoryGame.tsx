@@ -1,14 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
 
-import { activeQuests } from "@vila/shared/game/quests";
 import { canSkip } from "../game/story-games";
+import { cue, loadGameDifficulty, recordMinigamePlay, saveGameDifficulty } from "../game/minigame-play";
 import { useVila } from "../game/store";
+import { GameSummary } from "./GameSummary";
 import { Panel } from "./Panel";
 
-/** Memory game (P09; first minigame in doc 23, now the tenth of the saga). Playing is free, never a donation. */
+/** Memory game (P09; first minigame in doc 23, now one of the fifteen). Playing is free, never a donation. */
 const SYMBOLS = ["🎁", "⭐", "🔔", "🎄", "🕯️", "🍪", "🧦", "🌺"];
 const PAIRS = { calma: 4, normal: 6, desafio: 8 } as const;
 type Difficulty = keyof typeof PAIRS;
+
+interface Finished {
+  xp: number;
+  firstWin: boolean;
+  difficulty: Difficulty;
+  moves: number;
+  attempts: number;
+}
 
 export function shuffle<T>(xs: T[], rand = Math.random): T[] {
   const a = [...xs];
@@ -32,7 +41,7 @@ export function MemoryGame({
   const notify = useVila((s) => s.notify);
   const close = useVila((s) => s.close);
   const open = useVila((s) => s.open);
-  const [difficulty, setDifficulty] = useState<Difficulty>("desafio");
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => loadGameDifficulty());
   const [round, setRound] = useState(0);
   const symbols = SYMBOLS.slice(0, PAIRS[difficulty]);
   const deck = useMemo(() => shuffle([...symbols, ...symbols]), [round, difficulty]);
@@ -41,6 +50,7 @@ export function MemoryGame({
   const [moves, setMoves] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [result, setResult] = useState<Finished | null>(null);
   const won = matched.size === deck.length;
 
   useEffect(() => {
@@ -49,8 +59,10 @@ export function MemoryGame({
     const same = deck[a] === deck[b];
     const t = setTimeout(
       () => {
-        if (same) setMatched((m) => new Set([...m, a, b]));
-        else setAttempts((value) => value + 1);
+        if (same) {
+          cue("match");
+          setMatched((m) => new Set([...m, a, b]));
+        } else setAttempts((value) => value + 1);
         setFlipped([]);
       },
       same ? 250 : 750
@@ -59,34 +71,31 @@ export function MemoryGame({
   }, [flipped, deck]);
 
   useEffect(() => {
-    if (!won) return;
-    record("play-memory", "win");
-    if (interactionId && questId) {
-      record(questId, interactionId);
-      notify(done ?? "Jogo da Memória concluído.");
-      close();
-      return;
-    }
-    // Quest routing (PROPOSTA quests-v1): one win advances every open memory quest.
-    const progress = useVila.getState().progress;
-    for (const quest of activeQuests(progress)) {
-      if (quest.objectiveType === "minigame" && quest.objectiveEventIds.includes("memory-win")) record(quest.id, "memory-win");
-    }
-  }, [won, record, notify, close, interactionId, questId, done]);
+    if (!won || result) return;
+    const before = useVila.getState().progress;
+    const xp = recordMinigamePlay("jogo-da-memoria", difficulty, record, () => useVila.getState().progress);
+    if (interactionId && questId) record(questId, interactionId);
+    if (done) notify(done);
+    cue("win");
+    setResult({ xp, firstWin: !before.completed["play-memory"], difficulty, moves, attempts });
+  }, [won, result, difficulty, record, notify, interactionId, questId, done, moves, attempts]);
 
   const flip = (i: number) => {
-    if (paused || flipped.length === 2 || flipped.includes(i) || matched.has(i)) return;
+    if (paused || result || flipped.length === 2 || flipped.includes(i) || matched.has(i)) return;
     if (flipped.length === 1) setMoves((m) => m + 1);
+    cue("select");
     setFlipped((f) => [...f, i]);
   };
 
   const reset = (next: Difficulty) => {
+    saveGameDifficulty(next);
     setDifficulty(next);
     setRound(0);
     setFlipped([]);
     setMatched(new Set());
     setMoves(0);
     setAttempts(0);
+    setResult(null);
   };
 
   const restart = () => {
@@ -95,10 +104,20 @@ export function MemoryGame({
     setMatched(new Set());
     setMoves(0);
     setAttempts((value) => value + 1);
+    setResult(null);
+  };
+
+  const again = () => {
+    setRound((r) => r + 1);
+    setFlipped([]);
+    setMatched(new Set());
+    setMoves(0);
+    setAttempts(0);
+    setResult(null);
   };
 
   const skip = () => {
-    if (!canSkip(attempts)) return;
+    if (!canSkip(attempts) || result) return;
     if (interactionId && questId) {
       record(questId, interactionId);
       notify(done ?? "Jogo da Memória pulado.");
@@ -143,15 +162,26 @@ export function MemoryGame({
           })}
         </div>
       )}
-      {won && !interactionId && <p className="lead">Muito bem! Você encontrou todos os pares em {moves} jogadas.</p>}
+      {result && (
+        <GameSummary
+          title="Jogo da Memória"
+          difficulty={result.difficulty}
+          moves={result.moves}
+          attempts={result.attempts}
+          xp={result.xp}
+          firstWin={result.firstWin}
+          onAgain={again}
+          onVillage={close}
+        />
+      )}
       <div className="actions">
-        <button className="btn" type="button" onClick={() => setPaused((value) => !value)}>
+        <button className="btn" type="button" onClick={() => setPaused((value) => !value)} disabled={Boolean(result)}>
           {paused ? "Continuar" : "Pausar"}
         </button>
-        <button className="btn" type="button" onClick={restart} disabled={paused}>
+        <button className="btn" type="button" onClick={restart} disabled={paused || Boolean(result)}>
           {won ? "Jogar de novo" : "Recomeçar"}
         </button>
-        <button className="btn" type="button" onClick={skip} disabled={!canSkip(attempts)}>
+        <button className="btn" type="button" onClick={skip} disabled={!canSkip(attempts) || Boolean(result)}>
           {canSkip(attempts) ? "Pular minijogo" : "Pular minijogo (3 tentativas)"}
         </button>
         <button className="btn" type="button" onClick={() => open({ kind: "games" })}>

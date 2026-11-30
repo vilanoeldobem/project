@@ -9,6 +9,7 @@ import { events } from "./events";
 import { planWalk, sim } from "./sim";
 import { cancelDraft } from "../lib/pix-draft";
 import type { StoryGameId } from "./story-games";
+import type { MinigameId } from "@vila/shared/game/quests-v2/minigames";
 
 export const LOCAL_ACCOUNT_ACTIONS = {
   donation: "abrir a página de pagamento da ONG",
@@ -69,6 +70,8 @@ export type Nearby =
   | { kind: "shop"; shopId: string }
   | { kind: "billboard"; billboardId: string }
   | { kind: "site"; siteId: string }
+  // A minigame anchor of the village (IMPL-0038): a game offered at its ground marker.
+  | { kind: "minigame"; gameId: MinigameId }
   // A character of the village that stands near (IMPL-0025, PROPOSTA): offered only when nothing above is in reach.
   | { kind: "life"; charId: string }
   | null;
@@ -92,6 +95,8 @@ export function sameNearby(a: Nearby, b: Nearby): boolean {
       return b.kind === "billboard" && a.billboardId === b.billboardId;
     case "site":
       return b.kind === "site" && a.siteId === b.siteId;
+    case "minigame":
+      return b.kind === "minigame" && a.gameId === b.gameId;
     case "life":
       return b.kind === "life" && a.charId === b.charId;
     case "tree":

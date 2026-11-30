@@ -1,30 +1,56 @@
 /**
- * One story minigame panel (PROPOSTA, slice 12). Calm by construction: no timer, a visible rule and hint,
- * adjustable difficulty, a pause, and a skip that becomes available after three attempts. A win or a skip
- * records the active quest's interaction event and closes the panel, so the player can turn the quest in.
+ * One story minigame panel (PROPOSTA, slice 12; IMPL-0038). Calm by construction: no timer, a visible rule and
+ * hint, adjustable difficulty, a pause, and a skip that becomes available after three attempts. A win records
+ * the play-track events and advances every active quest waiting on the game, then shows a summary; a skip only
+ * records the active quest's interaction and closes.
  */
 import { useMemo, useState } from "react";
 
+import { gameById } from "@vila/shared/game/quests-v2/minigames";
+
 import {
+  balanceCorrect,
+  balanceScore,
   canSkip,
+  craftCorrect,
+  craftScore,
+  deduceCorrect,
+  deduceScore,
   matchCorrect,
   matchScore,
+  mosaicCorrect,
+  mosaicScore,
   orderCorrect,
   orderScore,
+  recallCorrect,
+  recallScore,
   storyGame,
+  type BalanceSide,
   type Difficulty,
   type MatchPuzzle,
   type OrderPuzzle,
   type StoryGameId,
 } from "../game/story-games";
+import { cue, loadGameDifficulty, recordMinigamePlay, saveGameDifficulty } from "../game/minigame-play";
 import { useVila } from "../game/store";
+import { GameSummary } from "./GameSummary";
 import { Panel } from "./Panel";
+import { BalanceBoard, CraftBoard, DeduceBoard, MosaicBoard, RecallBoard } from "./StoryBoards";
+import { TokenGlyph } from "./TokenGlyph";
 
 const DIFFICULTIES: readonly { id: Difficulty; label: string }[] = [
   { id: "calma", label: "Calma" },
   { id: "normal", label: "Normal" },
   { id: "desafio", label: "Desafio" },
 ];
+
+interface Finished {
+  xp: number;
+  firstWin: boolean;
+  difficulty: Difficulty;
+  moves: number;
+  attempts: number;
+}
 
 export function StoryGamePanel({
   gameId,
@@ -38,68 +64,132 @@ export function StoryGamePanel({
   done?: string;
 }) {
   const def = storyGame(gameId);
+  const game = gameById(gameId);
   const record = useVila((s) => s.record);
   const notify = useVila((s) => s.notify);
   const close = useVila((s) => s.close);
   const open = useVila((s) => s.open);
-  const [difficulty, setDifficulty] = useState<Difficulty>("normal");
+  const [difficulty, setDifficulty] = useState<Difficulty>(() => loadGameDifficulty());
   const [round, setRound] = useState(0);
   const [picks, setPicks] = useState<string[]>([]);
   const [pairs, setPairs] = useState<Record<string, string>>({});
+  const [placements, setPlacements] = useState<Record<string, string>>({});
+  const [sides, setSides] = useState<Record<string, BalanceSide | undefined>>({});
+  const [chosen, setChosen] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
+  const [moves, setMoves] = useState(0);
   const [paused, setPaused] = useState(false);
   const [status, setStatus] = useState("");
+  const [finished, setFinished] = useState<Finished | null>(null);
   const puzzle = useMemo(() => def?.build(difficulty, `r${round}`) ?? null, [def, difficulty, round]);
 
-  if (!def || !puzzle) return null;
+  if (!def || !puzzle || !game) return null;
 
   const clear = () => {
     setPicks([]);
     setPairs({});
+    setPlacements({});
+    setSides({});
+    setChosen([]);
     setSelected(null);
     setStatus("");
   };
 
   const changeDifficulty = (next: Difficulty) => {
+    saveGameDifficulty(next);
     setDifficulty(next);
     setRound(0);
     setAttempts(0);
+    setMoves(0);
+    setFinished(null);
     clear();
   };
 
   const retry = () => {
     setRound((value) => value + 1);
+    setMoves(0);
     clear();
   };
 
-  const finish = (skipped: boolean) => {
+  const win = () => {
+    const before = useVila.getState().progress;
+    const xp = recordMinigamePlay(gameId, difficulty, record, () => useVila.getState().progress);
     if (interactionId && questId) record(questId, interactionId);
-    notify(done ?? `${def.title}: ${skipped ? "pulado" : "concluído"}.`);
-    close();
-  };
-
-  const check = () => {
-    if (paused) return;
-    if (puzzle.kind === "order") {
-      if (orderCorrect(puzzle, picks)) {
-        finish(false);
-        return;
-      }
-      setAttempts((value) => value + 1);
-      setStatus(`${orderScore(puzzle, picks)} de ${puzzle.solution.length} no lugar. Tente outra vez.`);
-      return;
-    }
-    if (matchCorrect(puzzle, pairs)) {
-      finish(false);
-      return;
-    }
-    setAttempts((value) => value + 1);
-    setStatus(`${matchScore(puzzle, pairs)} de ${puzzle.left.length} pares certos. Tente outra vez.`);
+    if (done) notify(done);
+    cue("win");
+    setFinished({ xp, firstWin: !before.completed[game.playMissionId], difficulty, moves, attempts });
   };
 
   const skip = () => {
-    if (canSkip(attempts)) finish(true);
+    if (!canSkip(attempts)) return;
+    if (interactionId && questId) record(questId, interactionId);
+    notify(done ?? `${def.title}: pulado.`);
+    close();
+  };
+
+  const again = () => {
+    setFinished(null);
+    setRound((value) => value + 1);
+    setMoves(0);
+    setAttempts(0);
+    clear();
+  };
+
+  const frozen = finished !== null;
+  const movePicks = (value: string[] | ((current: string[]) => string[])) => {
+    setMoves((m) => m + 1);
+    setPicks(value);
+  };
+  const movePairs = (value: Record<string, string> | ((current: Record<string, string>) => Record<string, string>)) => {
+    setMoves((m) => m + 1);
+    setPairs(value);
+  };
+  const movePlacements = (value: Record<string, string> | ((current: Record<string, string>) => Record<string, string>)) => {
+    setMoves((m) => m + 1);
+    setPlacements(value);
+  };
+  const moveSides = (
+    value: Record<string, BalanceSide | undefined> | ((current: Record<string, BalanceSide | undefined>) => Record<string, BalanceSide | undefined>)
+  ) => {
+    setMoves((m) => m + 1);
+    setSides(value);
+  };
+  const moveChosen = (value: string[] | ((current: string[]) => string[])) => {
+    setMoves((m) => m + 1);
+    setChosen(value);
+  };
+
+  const check = () => {
+    if (paused || frozen) return;
+    const wrong = (text: string) => {
+      setAttempts((value) => value + 1);
+      setStatus(text);
+      cue("step");
+    };
+    switch (puzzle.kind) {
+      case "order":
+        if (orderCorrect(puzzle, picks)) return win();
+        return wrong(`${orderScore(puzzle, picks)} de ${puzzle.solution.length} no lugar. Tente outra vez.`);
+      case "match":
+        if (matchCorrect(puzzle, pairs)) return win();
+        return wrong(`${matchScore(puzzle, pairs)} de ${puzzle.left.length} pares certos. Tente outra vez.`);
+      case "craft":
+        if (craftCorrect(puzzle, placements)) return win();
+        return wrong(`${craftScore(puzzle, placements)} de ${puzzle.slots.length} peças no lugar. Tente outra vez.`);
+      case "deduce":
+        if (deduceCorrect(puzzle, pairs)) return win();
+        return wrong(`${deduceScore(puzzle, pairs)} de ${puzzle.letters.length} cartas entregues. Tente outra vez.`);
+      case "recall":
+        if (recallCorrect(puzzle, picks)) return win();
+        return wrong(`${recallScore(puzzle, picks)} de ${puzzle.sequence.length} lanternas na ordem. Tente outra vez.`);
+      case "balance":
+        if (balanceCorrect(puzzle, sides)) return win();
+        return wrong(`${balanceScore(puzzle, sides)} de ${puzzle.goods.length} porções na balança. Tente outra vez.`);
+      case "mosaic":
+        if (mosaicCorrect(puzzle, chosen)) return win();
+        return wrong(`${mosaicScore(puzzle, chosen)} de ${puzzle.solution.length} telhas. Tente outra vez.`);
+    }
   };
 
   return (
@@ -126,26 +216,50 @@ export function StoryGamePanel({
       {paused ? (
         <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>
       ) : puzzle.kind === "order" ? (
-        <OrderBoard puzzle={puzzle} picks={picks} setPicks={setPicks} />
+        <OrderBoard puzzle={puzzle} picks={picks} setPicks={movePicks} frozen={frozen} />
+      ) : puzzle.kind === "match" ? (
+        <MatchBoard puzzle={puzzle} pairs={pairs} setPairs={movePairs} selected={selected} setSelected={setSelected} frozen={frozen} />
+      ) : puzzle.kind === "craft" ? (
+        <CraftBoard puzzle={puzzle} placements={placements} setPlacements={movePlacements} selected={selected} setSelected={setSelected} frozen={frozen} />
+      ) : puzzle.kind === "deduce" ? (
+        <DeduceBoard puzzle={puzzle} pairs={pairs} setPairs={movePairs} selected={selected} setSelected={setSelected} frozen={frozen} />
+      ) : puzzle.kind === "recall" ? (
+        <RecallBoard puzzle={puzzle} picks={picks} setPicks={movePicks} frozen={frozen} />
+      ) : puzzle.kind === "balance" ? (
+        <BalanceBoard puzzle={puzzle} sides={sides} setSides={moveSides} frozen={frozen} />
       ) : (
-        <MatchBoard puzzle={puzzle} pairs={pairs} setPairs={setPairs} selected={selected} setSelected={setSelected} />
+        <MosaicBoard puzzle={puzzle} chosen={chosen} setChosen={moveChosen} frozen={frozen} />
       )}
 
       <p className="game-status" role="status" aria-live="polite">
         {status}
       </p>
-      <p className="note">Tentativas: {attempts}. O botão de pular fica disponível depois de 3 tentativas.</p>
+      <p className="note">
+        Movimentos: {moves} · Tentativas: {attempts}. O botão de pular fica disponível depois de 3 tentativas.
+      </p>
+      {finished && (
+        <GameSummary
+          title={def.title}
+          difficulty={finished.difficulty}
+          moves={finished.moves}
+          attempts={finished.attempts}
+          xp={finished.xp}
+          firstWin={finished.firstWin}
+          onAgain={again}
+          onVillage={close}
+        />
+      )}
       <div className="actions">
-        <button className="btn" type="button" onClick={() => setPaused((value) => !value)}>
+        <button className="btn" type="button" onClick={() => setPaused((value) => !value)} disabled={frozen}>
           {paused ? "Continuar" : "Pausar"}
         </button>
-        <button className="btn btn--primary" type="button" onClick={check} disabled={paused}>
+        <button className="btn btn--primary" type="button" onClick={check} disabled={paused || frozen}>
           Conferir
         </button>
-        <button className="btn" type="button" onClick={retry} disabled={paused}>
+        <button className="btn" type="button" onClick={retry} disabled={paused || frozen}>
           Tentar outra vez
         </button>
-        <button className="btn" type="button" onClick={skip} disabled={!canSkip(attempts)}>
+        <button className="btn" type="button" onClick={skip} disabled={!canSkip(attempts) || frozen}>
           {canSkip(attempts) ? "Pular minijogo" : "Pular minijogo (3 tentativas)"}
         </button>
         <button className="btn" type="button" onClick={() => open({ kind: "games" })}>
@@ -160,10 +274,12 @@ function OrderBoard({
   puzzle,
   picks,
   setPicks,
+  frozen,
 }: {
   puzzle: OrderPuzzle;
   picks: string[];
   setPicks: (value: string[] | ((current: string[]) => string[])) => void;
+  frozen: boolean;
 }) {
   const byId = new Map(puzzle.tokens.map((token) => [token.id, token]));
   return (
@@ -172,8 +288,15 @@ function OrderBoard({
         {puzzle.tokens
           .filter((token) => !picks.includes(token.id))
           .map((token) => (
-            <button key={token.id} className="game-token" type="button" onClick={() => setPicks((current) => (current.includes(token.id) ? current : [...current, token.id]))}>
-              {token.label}
+            <button
+              key={token.id}
+              className="game-token game-card"
+              type="button"
+              disabled={frozen}
+              onClick={() => setPicks((current) => (current.includes(token.id) ? current : [...current, token.id]))}
+            >
+              {token.art && <TokenGlyph art={token.art} />}
+              <span>{token.label}</span>
             </button>
           ))}
       </div>
@@ -186,7 +309,7 @@ function OrderBoard({
               <span>
                 {index + 1}. {token?.label}
               </span>
-              <button className="btn" type="button" onClick={() => setPicks(picks.filter((pick) => pick !== id))}>
+              <button className="btn" type="button" disabled={frozen} onClick={() => setPicks(picks.filter((pick) => pick !== id))}>
                 Remover {token?.label}
               </button>
             </li>
@@ -203,16 +326,19 @@ function MatchBoard({
   setPairs,
   selected,
   setSelected,
+  frozen,
 }: {
   puzzle: MatchPuzzle;
   pairs: Record<string, string>;
   setPairs: (value: Record<string, string> | ((current: Record<string, string>) => Record<string, string>)) => void;
   selected: string | null;
   setSelected: (value: string | null) => void;
+  frozen: boolean;
 }) {
   const rightById = new Map(puzzle.right.map((token) => [token.id, token]));
   const leftById = new Map(puzzle.left.map((token) => [token.id, token]));
   const pick = (id: string) => {
+    if (frozen) return;
     setSelected(id);
     setPairs((current) => {
       const next = { ...current };
@@ -226,13 +352,17 @@ function MatchBoard({
         {puzzle.left.map((token) => (
           <button
             key={token.id}
-            className="game-token"
+            className={`game-token game-card${selected === token.id ? " is-on" : ""}`}
             type="button"
             aria-pressed={selected === token.id}
+            disabled={frozen}
             onClick={() => pick(token.id)}
           >
-            {token.label}
-            {pairs[token.id] ? ` → ${rightById.get(pairs[token.id])?.label ?? ""}` : ""}
+            {token.art && <TokenGlyph art={token.art} />}
+            <span>
+              {token.label}
+              {pairs[token.id] ? ` → ${rightById.get(pairs[token.id])?.label ?? ""}` : ""}
+            </span>
           </button>
         ))}
       </div>
@@ -240,15 +370,17 @@ function MatchBoard({
         {puzzle.right.map((token) => (
           <button
             key={token.id}
-            className="game-token"
+            className="game-token game-card"
             type="button"
+            disabled={frozen || !selected}
             onClick={() => {
               if (!selected) return;
               setPairs((current) => ({ ...current, [selected]: token.id }));
               setSelected(null);
             }}
           >
-            {token.label}
+            {token.art && <TokenGlyph art={token.art} />}
+            <span>{token.label}</span>
           </button>
         ))}
       </div>
@@ -262,6 +394,7 @@ function MatchBoard({
             <button
               className="btn"
               type="button"
+              disabled={frozen}
               onClick={() =>
                 setPairs((current) => {
                   const next = { ...current };

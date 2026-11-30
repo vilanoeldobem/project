@@ -61,6 +61,7 @@ node apps/client/scripts/verify-quests.mjs http://localhost:5173       # mission
 node apps/client/scripts/verify-story.mjs http://localhost:5173 book-01 # one story-v2 book end to end (local only; minigame steps need slice 12)
 node apps/client/scripts/gallery.mjs http://localhost:8799 props       # screenshots of generated models by category (local only)
 node apps/client/scripts/verify-budget.mjs http://localhost:8799       # render budget alone (150 calls, 250 000 triangles; needs no API)
+node apps/client/scripts/verify-minigames.mjs http://localhost:8799  # 15-game catalogue, village anchors, play XP and the summary (local only)
 node content/proposals/quests-v2/validate-slice.mjs content/proposals/quests-v2/book-01   # a book's CSVs against the manifest
 # after a deploy only (not a pre-merge gate; verify.mjs above is local only):
 node apps/client/scripts/verify-live.mjs                                # deployed game: loads, no console/CSP errors, presence answers

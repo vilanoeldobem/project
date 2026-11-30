@@ -1,9 +1,9 @@
 /**
- * Rules of the nine story minigames (PROPOSTA, slice 12). Pure data and functions: no React, no store, no
+ * Rules of the fourteen story minigames (PROPOSTA, slice 12; IMPL-0038). Pure data and functions: no React, no store, no
  * timer and no `Math.random`. The two calm mechanics are ordering (a sequence of themed tokens) and matching
  * (each left token belongs to one right token). A seed changes only the display order; the solution is the
  * canonical order/pairs for the game and difficulty. The memory game stays in `ui/MemoryGame.tsx` and is the
- * tenth game.
+ * fifteenth game.
  */
 import type { MinigameId } from "@vila/shared/game/quests-v2/minigames";
 import { questStateIn } from "@vila/shared/game/quests-v2/catalog";
@@ -15,9 +15,29 @@ import { Rng } from "../scene/gen/rng";
 export type StoryGameId = Exclude<MinigameId, "jogo-da-memoria">;
 export type Difficulty = "calma" | "normal" | "desafio";
 
+export type TileShape = "star" | "bell" | "gift" | "doll" | "ribbon";
+
+export type TokenArt =
+  | { kind: "bell"; steps: number }
+  | { kind: "tone"; steps: number }
+  | { kind: "thread"; steps: number }
+  | { kind: "route"; steps: number }
+  | { kind: "voice"; steps: number }
+  | { kind: "constellation"; points: readonly [number, number][] }
+  | { kind: "reflection"; tone: number }
+  | { kind: "footprint"; size: 1 | 2 | 3 }
+  | { kind: "oven"; step: number }
+  | { kind: "flower"; season?: 1 | 2 | 3 | 4 }
+  | { kind: "tile"; shape: TileShape }
+  | { kind: "letter" }
+  | { kind: "house" }
+  | { kind: "lantern"; tone: number }
+  | { kind: "portion"; weight: number };
+
 export interface Token {
   id: string;
   label: string;
+  art?: TokenArt;
 }
 
 export interface OrderPuzzle {
@@ -37,7 +57,54 @@ export interface MatchPuzzle {
   solution: Record<string, string>;
 }
 
-export type Puzzle = OrderPuzzle | MatchPuzzle;
+export interface CraftPuzzle {
+  kind: "craft";
+  rule: string;
+  hint: string;
+  columns: 3 | 4;
+  slots: { id: string; col: number; row: number; solution: TileShape }[];
+  tiles: Token[];
+}
+
+export interface DeducePuzzle {
+  kind: "deduce";
+  rule: string;
+  hint: string;
+  clues: string[];
+  letters: Token[];
+  recipients: Token[];
+  solution: Record<string, string>;
+}
+
+export interface RecallPuzzle {
+  kind: "recall";
+  rule: string;
+  hint: string;
+  lanterns: Token[];
+  sequence: string[];
+}
+
+export interface BalancePuzzle {
+  kind: "balance";
+  rule: string;
+  hint: string;
+  goods: { id: string; label: string; weight: number; art?: TokenArt }[];
+  target: number;
+}
+
+export type BalanceSide = "left" | "right";
+
+export interface MosaicPuzzle {
+  kind: "mosaic";
+  rule: string;
+  hint: string;
+  size: 3 | 4 | 5;
+  tone: 1 | 2 | 3;
+  lit: string[];
+  solution: string[];
+}
+
+export type Puzzle = OrderPuzzle | MatchPuzzle | CraftPuzzle | DeducePuzzle | RecallPuzzle | BalancePuzzle | MosaicPuzzle;
 
 export interface StoryGameDefinition {
   id: StoryGameId;
@@ -67,10 +134,51 @@ interface MatchData {
   tiers: Record<Difficulty, readonly MatchPair[]>;
 }
 
-type GameData = OrderData | MatchData;
+interface CraftData {
+  kind: "craft";
+  rule: string;
+  hint: string;
+  tiers: Record<Difficulty, { columns: 3 | 4; slots: number }>;
+}
+
+interface DeducePair {
+  letter: Token;
+  recipient: Token;
+}
+
+interface DeduceData {
+  kind: "deduce";
+  rule: string;
+  hint: string;
+  tiers: Record<Difficulty, { pairs: readonly DeducePair[]; clues: readonly string[] }>;
+}
+
+interface RecallData {
+  kind: "recall";
+  rule: string;
+  hint: string;
+  tiers: Record<Difficulty, number>;
+}
+
+interface BalanceData {
+  kind: "balance";
+  rule: string;
+  hint: string;
+  tiers: Record<Difficulty, readonly { label: string; weight: number }[]>;
+}
+
+interface MosaicData {
+  kind: "mosaic";
+  rule: string;
+  hint: string;
+  tiers: Record<Difficulty, { size: 3 | 4 | 5; lit: number }>;
+}
+
+type GameData = OrderData | MatchData | CraftData | DeduceData | RecallData | BalanceData | MosaicData;
 
 const t = (id: string, label: string): Token => ({ id, label });
 const pair = (left: Token, right: Token): MatchPair => ({ left, right });
+const dp = (id: string, label: string, to: string, toLabel: string): DeducePair => ({ letter: t(id, label), recipient: t(to, toLabel) });
 
 const META: Record<StoryGameId, Omit<StoryGameDefinition, "build">> = {
   "sino-afinado": {
@@ -135,6 +243,41 @@ const META: Record<StoryGameId, Omit<StoryGameDefinition, "build">> = {
     icon: "🌷",
     summary: "Plante cada flor na estação certa.",
     instruction: "Plante cada flor na estação certa do jardim.",
+  },
+  "oficina-dos-presentes": {
+    id: "oficina-dos-presentes",
+    title: "Oficina dos Presentes",
+    icon: "🧩",
+    summary: "Monte cada presente encaixando as peças no lugar.",
+    instruction: "Escolha uma peça e toque no espaço do tabuleiro.",
+  },
+  "correio-do-polo": {
+    id: "correio-do-polo",
+    title: "Correio do Polo",
+    icon: "✉️",
+    summary: "Leve cada carta ao morador certo seguindo as pistas.",
+    instruction: "Leia as pistas, escolha uma carta e toque no destinatário.",
+  },
+  "lanternas-da-praca": {
+    id: "lanternas-da-praca",
+    title: "Lanternas da Praça",
+    icon: "🏮",
+    summary: "Acenda as lanternas na ordem que a praça mostra.",
+    instruction: "Veja a ordem, esconda a sequência e repita no mesmo ritmo.",
+  },
+  "balanca-da-feira": {
+    id: "balanca-da-feira",
+    title: "Balança da Feira",
+    icon: "⚖️",
+    summary: "Divida as porções da feira até os dois pratos ficarem iguais.",
+    instruction: "Coloque cada porção no prato esquerdo ou no direito.",
+  },
+  "mosaico-do-coreto": {
+    id: "mosaico-do-coreto",
+    title: "Mosaico do Coreto",
+    icon: "🔷",
+    summary: "Complete a simetria do mosaico do coreto.",
+    instruction: "Acenda as telhas que faltam para o desenho ficar simétrico.",
   },
 };
 
@@ -366,6 +509,109 @@ const DATA: Record<StoryGameId, GameData> = {
       desafio: jardimPairs,
     },
   },
+  "oficina-dos-presentes": {
+    kind: "craft",
+    rule: "Cada espaço mostra a peça que completa o presente.",
+    hint: "Compare o desenho do espaço com as peças da bandeja.",
+    tiers: {
+      calma: { columns: 3, slots: 5 },
+      normal: { columns: 3, slots: 7 },
+      desafio: { columns: 4, slots: 11 },
+    },
+  },
+  "correio-do-polo": {
+    kind: "deduce",
+    rule: "Cada carta tem um destinatário. As pistas bastam.",
+    hint: "Comece pela carta que só um morador pode receber.",
+    tiers: {
+      calma: {
+        pairs: [
+          dp("carta-fita", "Carta com fita verde", "dest-guida", "Dona Guida"),
+          dp("carta-treno", "Carta com selo de trenó", "dest-nivaldo", "Seu Nivaldo"),
+          dp("carta-pao", "Carta com cheiro de pão", "dest-filo", "Dona Filó"),
+        ],
+        clues: [
+          "A carta com fita verde é para quem conta histórias.",
+          "A carta com selo de trenó é para quem entrega as cartas.",
+        ],
+      },
+      normal: {
+        pairs: [
+          dp("carta-fita", "Carta com fita verde", "dest-guida", "Dona Guida"),
+          dp("carta-treno", "Carta com selo de trenó", "dest-nivaldo", "Seu Nivaldo"),
+          dp("carta-pao", "Carta com cheiro de pão", "dest-filo", "Dona Filó"),
+          dp("carta-relogio", "Carta com ponteiro de relógio", "dest-anselmo", "Mestre Anselmo"),
+        ],
+        clues: [
+          "A carta com fita verde é para quem conta histórias.",
+          "A carta com selo de trenó é para quem entrega as cartas.",
+          "A carta com ponteiro de relógio é de quem conserta relógios.",
+        ],
+      },
+      desafio: {
+        pairs: [
+          dp("carta-fita", "Carta com fita verde", "dest-guida", "Dona Guida"),
+          dp("carta-treno", "Carta com selo de trenó", "dest-nivaldo", "Seu Nivaldo"),
+          dp("carta-pao", "Carta com cheiro de pão", "dest-filo", "Dona Filó"),
+          dp("carta-relogio", "Carta com ponteiro de relógio", "dest-anselmo", "Mestre Anselmo"),
+          dp("carta-sininho", "Carta com sininho", "dest-nina", "Nina"),
+        ],
+        clues: [
+          "A carta com fita verde é para quem conta histórias.",
+          "A carta com selo de trenó é para quem entrega as cartas.",
+          "A carta com ponteiro de relógio é de quem conserta relógios.",
+          "O sininho é de quem afina os sinos.",
+        ],
+      },
+    },
+  },
+  "lanternas-da-praca": {
+    kind: "recall",
+    rule: "Repita a ordem das lanternas.",
+    hint: "Veja a sequência quantas vezes quiser.",
+    tiers: { calma: 3, normal: 4, desafio: 5 },
+  },
+  "balanca-da-feira": {
+    kind: "balance",
+    rule: "Os dois pratos precisam ficar com o mesmo peso.",
+    hint: "Some as porções e divida o total por dois.",
+    tiers: {
+      calma: [
+        { label: "Pão", weight: 2 },
+        { label: "Maçã", weight: 2 },
+        { label: "Queijo", weight: 3 },
+        { label: "Mel", weight: 3 },
+      ],
+      normal: [
+        { label: "Pão", weight: 4 },
+        { label: "Maçã", weight: 4 },
+        { label: "Queijo", weight: 3 },
+        { label: "Mel", weight: 3 },
+        { label: "Nozes", weight: 1 },
+        { label: "Lã", weight: 1 },
+      ],
+      desafio: [
+        { label: "Pão", weight: 5 },
+        { label: "Maçã", weight: 5 },
+        { label: "Queijo", weight: 4 },
+        { label: "Mel", weight: 4 },
+        { label: "Nozes", weight: 3 },
+        { label: "Lã", weight: 3 },
+        { label: "Vela", weight: 2 },
+        { label: "Fita", weight: 2 },
+      ],
+    },
+  },
+  "mosaico-do-coreto": {
+    kind: "mosaic",
+    rule: "O mosaico é simétrico dos dois lados.",
+    hint: "Cada telha acesa tem uma telha igual do outro lado.",
+    tiers: {
+      calma: { size: 3, lit: 2 },
+      normal: { size: 4, lit: 4 },
+      desafio: { size: 5, lit: 6 },
+    },
+  },
 };
 
 const GAME_IDS: readonly StoryGameId[] = [
@@ -378,6 +624,11 @@ const GAME_IDS: readonly StoryGameId[] = [
   "ponte-das-pegadas",
   "forno-da-memoria",
   "jardim-das-estacoes",
+  "oficina-dos-presentes",
+  "correio-do-polo",
+  "lanternas-da-praca",
+  "balanca-da-feira",
+  "mosaico-do-coreto",
 ];
 
 const shuffle = <T>(rng: Rng, items: readonly T[]): T[] => {
@@ -395,23 +646,171 @@ const uniqueRight = (pairs: readonly MatchPair[]): Token[] => {
   return [...seen.values()];
 };
 
+/** Four-point constellation sketches drawn on a 24 × 24 grid, cycled by pair. */
+const CONSTELLATIONS: readonly (readonly [number, number][])[] = [
+  [[4, 18], [10, 8], [18, 12], [20, 4]],
+  [[5, 5], [12, 15], [18, 9], [22, 18]],
+  [[3, 12], [9, 4], [15, 12], [21, 6]],
+  [[6, 20], [8, 10], [16, 16], [20, 8]],
+  [[2, 6], [10, 10], [16, 4], [22, 14]],
+  [[7, 3], [13, 11], [19, 7], [23, 20]],
+  [[4, 14], [10, 20], [16, 10], [21, 2]],
+  [[2, 18], [8, 6], [14, 14], [22, 10]],
+];
+
+const orderArt = (id: StoryGameId, index: number): TokenArt | undefined => {
+  switch (id) {
+    case "fio-do-tempo":
+      return { kind: "thread", steps: index + 1 };
+    case "treno-na-neve":
+      return { kind: "route", steps: index + 1 };
+    case "coro-dos-nomes":
+      return { kind: "voice", steps: index + 1 };
+    case "ponte-das-pegadas":
+      return { kind: "footprint", size: (Math.min(index, 2) + 1) as 1 | 2 | 3 };
+    case "forno-da-memoria":
+      return { kind: "oven", step: index + 1 };
+    default:
+      return undefined;
+  }
+};
+
+const matchArt = (id: StoryGameId, index: number, side: "left" | "right"): TokenArt | undefined => {
+  switch (id) {
+    case "sino-afinado":
+      return side === "left" ? { kind: "bell", steps: index + 1 } : { kind: "tone", steps: 6 - index };
+    case "lago-dos-reflexos":
+      return { kind: "reflection", tone: (index % 4) + 1 };
+    case "mapa-das-estrelas":
+      return { kind: "constellation", points: CONSTELLATIONS[index % CONSTELLATIONS.length] };
+    case "jardim-das-estacoes":
+      return side === "left" ? { kind: "flower" } : { kind: "flower", season: ((index % 4) + 1) as 1 | 2 | 3 | 4 };
+    default:
+      return undefined;
+  }
+};
+
 const buildOrder = (id: StoryGameId, data: OrderData, difficulty: Difficulty, seed: string): OrderPuzzle => {
   const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
-  const solution = data.tiers[difficulty].map((token) => token.id);
-  return { kind: "order", rule: data.rule, hint: data.hint, tokens: shuffle(rng, data.tiers[difficulty]), solution };
+  const canonical = data.tiers[difficulty];
+  const solution = canonical.map((token) => token.id);
+  const indexOf = new Map(canonical.map((token, index) => [token.id, index]));
+  const tokens = canonical.map((token) => {
+    const art = orderArt(id, indexOf.get(token.id) ?? 0);
+    return art ? { ...token, art } : token;
+  });
+  return { kind: "order", rule: data.rule, hint: data.hint, tokens: shuffle(rng, tokens), solution };
 };
 
 const buildMatch = (id: StoryGameId, data: MatchData, difficulty: Difficulty, seed: string): MatchPuzzle => {
   const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
   const pairs = data.tiers[difficulty];
+  const pairOf = new Map(pairs.map((pair, index) => [pair.left.id, index]));
+  const rightPair = new Map<string, number>();
+  pairs.forEach((pair, index) => { if (!rightPair.has(pair.right.id)) rightPair.set(pair.right.id, index); });
+  const withArt = (token: Token, side: "left" | "right"): Token => {
+    const art = matchArt(id, (side === "left" ? pairOf.get(token.id) : rightPair.get(token.id)) ?? 0, side);
+    return art ? { ...token, art } : token;
+  };
   return {
     kind: "match",
     rule: data.rule,
     hint: data.hint,
-    left: shuffle(rng, pairs.map((pair) => pair.left)),
-    right: shuffle(rng, uniqueRight(pairs)),
+    left: shuffle(rng, pairs.map((pair) => withArt(pair.left, "left"))),
+    right: shuffle(rng, uniqueRight(pairs).map((token) => withArt(token, "right"))),
     solution: Object.fromEntries(pairs.map((pair) => [pair.left.id, pair.right.id])),
   };
+};
+
+interface ShapeDef { shape: TileShape; label: string }
+const TILE_SHAPES: readonly ShapeDef[] = [
+  { shape: "star", label: "Estrela" },
+  { shape: "bell", label: "Sino" },
+  { shape: "gift", label: "Presente" },
+  { shape: "doll", label: "Boneco" },
+  { shape: "ribbon", label: "Fita" },
+];
+
+const buildCraft = (id: StoryGameId, data: CraftData, difficulty: Difficulty, seed: string): CraftPuzzle => {
+  const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
+  const { columns, slots: slotCount } = data.tiers[difficulty];
+  const cells = Array.from({ length: columns * columns }, (_, i) => ({ col: i % columns, row: Math.floor(i / columns) }));
+  const chosen = shuffle(rng, cells).slice(0, slotCount);
+  const slots = chosen.map((cell, index) => ({
+    id: `slot-${cell.col}-${cell.row}`,
+    col: cell.col,
+    row: cell.row,
+    solution: TILE_SHAPES[index % TILE_SHAPES.length].shape,
+  }));
+  const tiles = shuffle(
+    rng,
+    slots.map((slot, index): Token => {
+      const tile = TILE_SHAPES.find((entry) => entry.shape === slot.solution)!;
+      return { id: `tile-${slot.solution}-${index}`, label: tile.label, art: { kind: "tile", shape: slot.solution } };
+    })
+  );
+  return { kind: "craft", rule: data.rule, hint: data.hint, columns, slots, tiles };
+};
+
+const buildDeduce = (id: StoryGameId, data: DeduceData, difficulty: Difficulty, seed: string): DeducePuzzle => {
+  const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
+  const tier = data.tiers[difficulty];
+  return {
+    kind: "deduce",
+    rule: data.rule,
+    hint: data.hint,
+    clues: [...tier.clues],
+    letters: shuffle(rng, tier.pairs.map((pair) => ({ ...pair.letter, art: { kind: "letter" } as const }))),
+    recipients: shuffle(rng, [...new Map(tier.pairs.map((pair) => [pair.recipient.id, pair.recipient])).values()]
+      .map((token) => ({ ...token, art: { kind: "house" } as const }))),
+    solution: Object.fromEntries(tier.pairs.map((pair) => [pair.letter.id, pair.recipient.id])),
+  };
+};
+
+const buildRecall = (id: StoryGameId, data: RecallData, difficulty: Difficulty, seed: string): RecallPuzzle => {
+  const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
+  const lanterns = Array.from({ length: 9 }, (_, index): Token => ({
+    id: `lantern-0${index}`,
+    label: `Lanterna ${index + 1}`,
+    art: { kind: "lantern", tone: (index % 3) + 1 },
+  }));
+  return {
+    kind: "recall",
+    rule: data.rule,
+    hint: data.hint,
+    lanterns,
+    sequence: shuffle(rng, lanterns.map((lantern) => lantern.id)).slice(0, data.tiers[difficulty]),
+  };
+};
+
+const buildBalance = (id: StoryGameId, data: BalanceData, difficulty: Difficulty, seed: string): BalancePuzzle => {
+  const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
+  const goods = data.tiers[difficulty].map((good, index) => ({
+    id: `good-${index}`,
+    label: good.label,
+    weight: good.weight,
+    art: { kind: "portion", weight: good.weight } as const,
+  }));
+  return {
+    kind: "balance",
+    rule: data.rule,
+    hint: data.hint,
+    goods: shuffle(rng, goods),
+    target: goods.reduce((sum, good) => sum + good.weight, 0) / 2,
+  };
+};
+
+const buildMosaic = (id: StoryGameId, data: MosaicData, difficulty: Difficulty, seed: string): MosaicPuzzle => {
+  const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
+  const { size, lit: litCount } = data.tiers[difficulty];
+  const left: string[] = [];
+  for (let row = 0; row < size; row++) for (let col = 0; col < Math.floor(size / 2); col++) left.push(`m-${row}-${col}`);
+  const lit = shuffle(rng, left).slice(0, Math.min(litCount, left.length));
+  const solution = lit.map((id) => {
+    const [, row, col] = id.split("-").map(Number);
+    return `m-${row}-${size - 1 - col}`;
+  });
+  return { kind: "mosaic", rule: data.rule, hint: data.hint, size, tone: rng.int(1, 3) as 1 | 2 | 3, lit, solution };
 };
 
 export const STORY_GAMES: readonly StoryGameDefinition[] = GAME_IDS.map((id) => {
@@ -419,8 +818,24 @@ export const STORY_GAMES: readonly StoryGameDefinition[] = GAME_IDS.map((id) => 
   const data = DATA[id];
   return {
     ...meta,
-    build: (difficulty, seed) =>
-      data.kind === "order" ? buildOrder(id, data, difficulty, seed) : buildMatch(id, data, difficulty, seed),
+    build: (difficulty, seed) => {
+      switch (data.kind) {
+        case "order":
+          return buildOrder(id, data, difficulty, seed);
+        case "match":
+          return buildMatch(id, data, difficulty, seed);
+        case "craft":
+          return buildCraft(id, data, difficulty, seed);
+        case "deduce":
+          return buildDeduce(id, data, difficulty, seed);
+        case "recall":
+          return buildRecall(id, data, difficulty, seed);
+        case "balance":
+          return buildBalance(id, data, difficulty, seed);
+        case "mosaic":
+          return buildMosaic(id, data, difficulty, seed);
+      }
+    },
   };
 });
 
@@ -465,3 +880,53 @@ export const matchCorrect = (puzzle: MatchPuzzle, pairs: Readonly<Record<string,
 export const matchScore = (puzzle: MatchPuzzle, pairs: Readonly<Record<string, string>>): number =>
   puzzle.left.filter((token) => pairs[token.id] === puzzle.solution[token.id]).length;
 
+
+export const craftCorrect = (puzzle: CraftPuzzle, placements: Readonly<Record<string, string>>): boolean =>
+  puzzle.slots.every((slot) => {
+    const tile = puzzle.tiles.find((entry) => entry.id === placements[slot.id]);
+    return tile?.art?.kind === "tile" && tile.art.shape === slot.solution;
+  });
+
+export const craftScore = (puzzle: CraftPuzzle, placements: Readonly<Record<string, string>>): number =>
+  puzzle.slots.filter((slot) => {
+    const tile = puzzle.tiles.find((entry) => entry.id === placements[slot.id]);
+    return tile?.art?.kind === "tile" && tile.art.shape === slot.solution;
+  }).length;
+
+export const deduceCorrect = (puzzle: DeducePuzzle, pairs: Readonly<Record<string, string>>): boolean =>
+  puzzle.letters.every((token) => pairs[token.id] === puzzle.solution[token.id]);
+
+export const deduceScore = (puzzle: DeducePuzzle, pairs: Readonly<Record<string, string>>): number =>
+  puzzle.letters.filter((token) => pairs[token.id] === puzzle.solution[token.id]).length;
+
+export const recallCorrect = (puzzle: RecallPuzzle, picks: readonly string[]): boolean =>
+  picks.length === puzzle.sequence.length && puzzle.sequence.every((id, index) => picks[index] === id);
+
+export const recallScore = (puzzle: RecallPuzzle, picks: readonly string[]): number => {
+  const length = Math.min(picks.length, puzzle.sequence.length);
+  let score = 0;
+  for (let i = 0; i < length; i++) if (picks[i] === puzzle.sequence[i]) score++;
+  return score;
+};
+
+export const balanceCorrect = (puzzle: BalancePuzzle, sides: Readonly<Record<string, BalanceSide | undefined>>): boolean => {
+  let left = 0, right = 0;
+  for (const good of puzzle.goods) {
+    const side = sides[good.id];
+    if (!side) return false;
+    if (side === "left") left += good.weight;
+    else right += good.weight;
+  }
+  return left === right;
+};
+
+export const balanceScore = (puzzle: BalancePuzzle, sides: Readonly<Record<string, BalanceSide | undefined>>): number =>
+  puzzle.goods.filter((good) => sides[good.id]).length;
+
+export const mosaicCorrect = (puzzle: MosaicPuzzle, chosen: readonly string[]): boolean => {
+  const lit = new Set(chosen);
+  return puzzle.solution.every((id) => lit.has(id)) && chosen.every((id) => puzzle.solution.includes(id));
+};
+
+export const mosaicScore = (puzzle: MosaicPuzzle, chosen: readonly string[]): number =>
+  puzzle.solution.filter((id) => chosen.includes(id)).length;

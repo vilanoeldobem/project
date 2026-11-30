@@ -534,11 +534,11 @@ describe("village plan in force (IMPL-0024 and IMPL-0031, PROPOSTA)", () => {
     // …and the tiers of the rings never get dearer away from the tree.
     const order = VILLAGE_PLAN.rings.map((r) => PLOT_TIERS.indexOf(r.tier));
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // Every level asked can be reached by playing, with nothing bought: all three with the quest catalog on,
-    // only the outer tier with the four missions that are open in production today (the plot panel says so).
-    expect([attainableLevel(false), attainableLevel(true)]).toEqual([2, 7]);
+    // Every level asked can be reached by playing, with nothing bought: all three already with the always-on
+    // missions and minigames, and the quest catalog only raises the ceiling further (the plot panel says so).
+    expect([attainableLevel(false), attainableLevel(true)]).toEqual([9, 14]);
     expect(premium).toBeLessThanOrEqual(attainableLevel(true));
-    expect([premium, standard, economy].map((level) => level <= attainableLevel(false))).toEqual([false, false, true]);
+    expect([premium, standard, economy].map((level) => level <= attainableLevel(false))).toEqual([true, true, true]);
     // The names the UI shows are places, not classes.
     expect(PLOT_TIERS.map((t) => VILLAGE_PLAN.tiers[t].label)).toEqual(["Bairro do Centro", "Bairro do Meio", "Bairro da Floresta"]);
   });

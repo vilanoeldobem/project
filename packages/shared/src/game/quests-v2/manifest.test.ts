@@ -1,4 +1,4 @@
-/** The canonical index: 484 entries, the per-book splits, the XP totals and the region rule. */
+/** The canonical index: 502 entries, the per-book splits, the XP totals and the region rule. */
 import { describe, expect, it } from "vitest";
 
 import { MISSIONS } from "../progress";
@@ -28,10 +28,10 @@ const expectedRegion = (id: string, book: number, prereqs: readonly string[]) =>
 };
 
 describe("manifest", () => {
-  it("has the 484 canonical entries and their split", () => {
-    expect(MANIFEST).toHaveLength(484);
-    expect(MANIFEST_IDS.size).toBe(484);
-    expect(MANIFEST_BY_ID.size).toBe(484);
+  it("has the 502 canonical entries and their split", () => {
+    expect(MANIFEST).toHaveLength(502);
+    expect(MANIFEST_IDS.size).toBe(502);
+    expect(MANIFEST_BY_ID.size).toBe(502);
     for (const book of PAIR ? Object.keys(PAIR).map(Number) : []) {
       const entries = MANIFEST.filter((entry) => entry.book === book);
       expect(entries).toHaveLength(45);
@@ -42,13 +42,13 @@ describe("manifest", () => {
     }
     expect(MANIFEST.filter((entry) => entry.kind === "epilogue")).toHaveLength(18);
     expect(MANIFEST.filter((entry) => entry.kind === "postgame")).toHaveLength(12);
-    expect(MANIFEST.filter((entry) => entry.kind === "quick")).toHaveLength(4);
+    expect(MANIFEST.filter((entry) => entry.kind === "quick")).toHaveLength(18);
   });
 
-  it("has the canonical XP, and 11,315 without the three bough entries", () => {
-    expect(MANIFEST.reduce((xp, entry) => xp + entry.xp, 0)).toBe(11400);
+  it("has the canonical XP, and 12,010 without the three bough entries", () => {
+    expect(MANIFEST.reduce((xp, entry) => xp + entry.xp, 0)).toBe(12095);
     const withoutBough = MANIFEST.filter((entry) => !entry.id.startsWith("bough-")).reduce((xp, entry) => xp + entry.xp, 0);
-    expect(withoutBough).toBe(11315);
+    expect(withoutBough).toBe(12010);
     expect(MANIFEST.filter((entry) => entry.id.startsWith("bough-")).reduce((xp, entry) => xp + entry.xp, 0)).toBe(85);
   });
 
