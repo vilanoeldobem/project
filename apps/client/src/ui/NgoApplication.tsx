@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Application, lotNumber, STATUS_LABEL } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 import type { ApplicationFile } from "@vila/shared/accounts/files";
-import { APPLICATION_STEP, formatBrDate, maskBrDate, NGO_TAGS, parseBrDate, type NgoApplication, type NgoTag, validateApplication } from "@vila/shared/accounts/validate";
+import { APPLICATION_STEP, formatBrDate, maskBrDate, NGO_TAGS, parseBrDate, type NgoApplication, validateApplication } from "@vila/shared/accounts/validate";
 import { LOTS } from "@vila/shared/game/world";
 
 import { useVila } from "../game/store";
@@ -19,10 +19,11 @@ import { api, ApiError, useAccount } from "../lib/account";
 import { fetchLots, type LotInfo } from "../lib/api";
 import { Field } from "./Account";
 import { ApplicationFiles } from "./ApplicationFiles";
+import { NgoPresentationFields } from "./NgoPresentationFields";
 import { Panel, Status } from "./Panel";
 import { SheetFlow, SheetSection, SheetSteps } from "./sheet";
 
-const STEPS = ["Dados da organização", "Documentos e comprovações", "Apresentação e projetos", "Revisão e envio"] as const;
+const STEPS = ["Dados da organização", "Documentos e comprovações", "Resumo para análise", "Revisão e envio"] as const;
 
 const EMPTY: NgoApplication = {
   name: "",
@@ -138,6 +139,7 @@ export function ApplicationStatusView({
   const canEdit = app.status === "changes_requested" || app.status === "rejected";
   const withdrawn = app.status === "withdrawn";
   const filesOn = useAccount((s) => s.files);
+  const open = useVila((s) => s.open);
   return (
     // A removed file takes its buttons away: the key sends the focus back to the dialog.
     <Panel board="P12" sheet icon="📋" title={app.name} subtitle={STATUS_LABEL[app.status]} contentKey={files.map((f) => f.id).join()}>
@@ -181,6 +183,11 @@ export function ApplicationStatusView({
       {canEdit && (
         <button className="btn btn--primary" onClick={onEdit}>
           Editar e reenviar
+        </button>
+      )}
+      {app.status === "published" && (
+        <button className="btn btn--primary" onClick={() => open({ kind: "ngo-profile" })}>
+          Gerenciar apresentação da casinha
         </button>
       )}
       {filesOn && <ApplicationFiles status={app.status} files={files} onChange={onFiles} onStale={onStale} />}
@@ -371,52 +378,8 @@ function Wizard({ initial, saved, onDone }: {
         )}
         {step === 3 && (
           <>
-            <p className="note">Após a aprovação, nome, resumo, descrição, áreas de atuação e projetos ficarão públicos na Vila. Não inclua dados pessoais nesses textos.</p>
-            <Field label="Resumo (público após aprovação) *" error={shown.summary}>
-              <input value={form.summary} onChange={(e) => set("summary", e.target.value)} maxLength={280} />
-            </Field>
-            <Field label="Sobre a organização *" error={shown.description}>
-              <textarea value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={2000} rows={5} />
-            </Field>
-            <fieldset className={`checks${shown.tags ? " field--error" : ""}`}>
-              <legend>Áreas de atuação (até 4) *</legend>
-              <div className="look__options">
-                {(Object.keys(NGO_TAGS) as NgoTag[]).map((t) => {
-                  const on = form.tags.includes(t);
-                  return (
-                    <button
-                      type="button"
-                      key={t}
-                      className={`btn btn--chip${on ? " is-on" : ""}`}
-                      aria-pressed={on}
-                      disabled={!on && form.tags.length >= 4}
-                      onClick={() => set("tags", on ? form.tags.filter((x) => x !== t) : [...form.tags, t])}
-                    >
-                      {NGO_TAGS[t]}
-                    </button>
-                  );
-                })}
-              </div>
-              {shown.tags && <span className="field__error">{shown.tags}</span>}
-            </fieldset>
-            <fieldset className="checks">
-              <legend>Projetos (opcional, até 3)</legend>
-              {form.projects.map((p, i) => (
-                <div key={i} className="project">
-                  <input placeholder="Título do projeto" value={p.title} maxLength={80} onChange={(e) => set("projects", form.projects.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-                  <textarea placeholder="Descrição curta" value={p.description} maxLength={400} rows={2} onChange={(e) => set("projects", form.projects.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} />
-                  <button type="button" className="btn btn--small" onClick={() => set("projects", form.projects.filter((_, j) => j !== i))}>
-                    Remover
-                  </button>
-                </div>
-              ))}
-              {form.projects.length < 3 && (
-                <button type="button" className="btn btn--small" onClick={() => set("projects", [...form.projects, { title: "", description: "" }])}>
-                  Adicionar projeto
-                </button>
-              )}
-              {shown.projects && <span className="field__error">{shown.projects}</span>}
-            </fieldset>
+            <p className="note">A equipe usa estes dados para analisar a candidatura. Após a aprovação, você poderá revisar e publicar a apresentação da casinha.</p>
+            <NgoPresentationFields value={form} errors={shown} onChange={patch => setForm(current => ({ ...current, ...patch }))} summaryLabel="Resumo para análise *" />
           </>
         )}
         {step === 4 && (

@@ -52,9 +52,12 @@ describe("status of an application already sent", () => {
     for (const status of ["published", "withdrawn"] as const) expect([status, view({ status }).includes(WAITING)]).toEqual([status, false]);
   });
 
-  it("offers editing only after changes were requested or the application was not approved", () => {
-    for (const status of APPLICATION_STATUSES)
-      expect([status, buttons(view({ status }))]).toEqual([status, status === "changes_requested" || status === "rejected" ? ["Editar e reenviar"] : []]);
+  it("offers application edits during review and a separate presentation after approval", () => {
+    for (const status of APPLICATION_STATUSES) {
+      const actions = status === "published" ? ["Gerenciar apresentação da casinha"]
+        : status === "changes_requested" || status === "rejected" ? ["Editar e reenviar"] : [];
+      expect([status, buttons(view({ status }))]).toEqual([status, actions]);
+    }
   });
 });
 

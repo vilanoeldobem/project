@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { lotNumber } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
+import { NGO_TAGS } from "@vila/shared/accounts/validate";
 import { formatBrl } from "@vila/shared/donations/contract";
 import { questState } from "@vila/shared/game/quests";
 import { useVila } from "../game/store";
 import { api, useAccount } from "../lib/account";
-import { fetchGallery, fetchLogo, fetchNgoDonationInfo, recordDonationRedirect, type GalleryPhoto, type LotInfo, type NgoDonationInfo } from "../lib/api";
+import { fetchPublicNgo, fetchLogo, fetchNgoDonationInfo, recordDonationRedirect, type PublicNgo, type LotInfo, type NgoDonationInfo } from "../lib/api";
 import { UNLISTED_LABEL } from "../lib/lots";
 import { ActionConfigRetry } from "./Account";
 import { BlobImage } from "./BlobImage";
@@ -45,6 +46,7 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
   }, [info?.state, info?.ngo_name, lotId]);
   const n = lotNumber(lotId);
   const accounts = useAccount((s) => s.enabled);
+  const representative = useAccount((s) => s.user && !s.user.blocked && !s.user.deletionPending ? s.user.id : null);
   const donations = useAccount((s) => s.donations);
   const actionConfigUnavailable = useAccount((s) => s.actionConfigUnavailable);
   const ngoId = info?.state === "published" ? (info.ngo_id ?? null) : null;
@@ -57,21 +59,32 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
     return () => { liveRecipient.current = null; };
   }, [ngoId]);
   const [opening, setOpening] = useState(false);
-  /** The public gallery: `undefined` while loading, `null` when unreadable, `[]` when the API has photos off. */
-  const [photos, setPhotos] = useState<GalleryPhoto[] | null | undefined>(undefined);
+  const [presentation, setPresentation] = useState<PublicNgo | null>(null);
+  const [editableHouse, setEditableHouse] = useState<{ ngoId: string; account: string } | null>(null);
+  const publicNgo = presentation?.id === ngoId ? presentation : null;
+  const photos = publicNgo?.photos;
   useEffect(() => {
     // Another house reuses this component: never show the previous NGO's name, split or stats while loading.
     setDonationInfo(undefined);
     setDonationError("");
-    setPhotos(undefined);
     if (!ngoId) return;
     let live = true;
     if (donations) fetchNgoDonationInfo(ngoId).then((result) => live && setDonationInfo(result));
-    fetchGallery(ngoId).then((result) => live && setPhotos(result));
+    fetchPublicNgo(ngoId).then((result) => live && setPresentation(result));
     return () => {
       live = false;
     };
   }, [donations, ngoId]);
+  useEffect(() => {
+    if (!ngoId || !representative) return;
+    const controller = new AbortController();
+    api.ngoPublicProfile(controller.signal).then(({ profile }) => {
+      if (!controller.signal.aborted) setEditableHouse({ ngoId: profile.ngoId, account: representative });
+    }).catch(() => {
+      if (!controller.signal.aborted) setEditableHouse(null);
+    });
+    return () => controller.abort();
+  }, [ngoId, representative]);
 
   /** The payment happens on the NGO's own page; the Vila only logs that it sent the visitor there. */
   const openExternal = async () => {
@@ -115,7 +128,33 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
         contentKey={moderation ? "published:moderation" : "published"}
       >
         <SheetSection n={1} icon="📖" title="Sobre a ONG">
-          <p>{info.ngo_summary}</p>
+          {publicNgo?.profilePending ? (
+            <p className="note">A ONG ainda está preparando a apresentação da casinha.</p>
+          ) : (
+            <>
+              {(publicNgo?.summary ?? info.ngo_summary) && <p>{publicNgo?.summary ?? info.ngo_summary}</p>}
+              {publicNgo?.description && <p>{publicNgo.description}</p>}
+              {publicNgo?.city && <p><strong>Cidade de atuação</strong> · {publicNgo.city}</p>}
+              {publicNgo?.tags?.length ? <p><strong>Áreas de atuação</strong> · {publicNgo.tags.map(tag => NGO_TAGS[tag]).join(", ")}</p> : null}
+              {publicNgo?.projects?.length ? (
+                <>
+                  <h3>Projetos</h3>
+                  <ul className="bullets">{publicNgo.projects.map((project, index) => (
+                    <li key={index}><strong>{project.title}</strong>{project.description && <p>{project.description}</p>}</li>
+                  ))}</ul>
+                </>
+              ) : null}
+              {(publicNgo?.website || publicNgo?.contactEmail) && (
+                <div className="actions">
+                  {publicNgo.website && <a className="btn" href={publicNgo.website} target="_blank" rel="noopener noreferrer">Site oficial da ONG</a>}
+                  {publicNgo.contactEmail && <a className="btn" href={`mailto:${encodeURIComponent(publicNgo.contactEmail).replace("%40", "@")}`}>E-mail institucional</a>}
+                </div>
+              )}
+            </>
+          )}
+          {editableHouse && editableHouse.ngoId === ngoId && editableHouse.account === representative && (
+            <button type="button" className="btn" onClick={() => open({ kind: "ngo-profile" })}>Editar apresentação da casinha</button>
+          )}
         </SheetSection>
         {photos && photos.length > 0 && (
           <SheetSection n={2} icon="🖼️" title="Fotos">

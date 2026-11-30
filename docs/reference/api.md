@@ -173,7 +173,8 @@ Cache 30 s. O [dicionário de contagem da Vila](indicator-sources.md) detalha as
 
 ### GET /lots
 
-Terrenos e, só quando a ONG está `published`, nome, resumo e logo dela. `Cache-Control: no-store`. Candidaturas em
+Terrenos e, quando a ONG está `published`, seu nome, o resumo da apresentação pública quando disponível e o logo.
+`Cache-Control: no-store`. Candidaturas em
 andamento mudam o `state` do terreno (`application_sent`, `under_review`), mas nunca expõem dados da organização.
 
 ```json
@@ -521,7 +522,7 @@ vazio enquanto o envio estiver desligado).
 | 2. Documentos e comprovações | `declarations` | `{activeCnpj, oneYear, fundsConfirmable}`, os três `true` (os três critérios do DEC-015) |
 | | `fundsConfirmation` | como os recursos podem ser confirmados, 20 a 1000 caracteres |
 | | `paymentMethod`, `donationUrl` | Com `/config.donations` ligado, a ONG escolhe `abacatepay` (padrão) ou `external_link`. O link HTTPS público é obrigatório na segunda opção. Com a bandeira desligada, o formulário omite esses campos e a API ignora a preferência. Um reenvio sem escolha explícita preserva a rota já salva. |
-| 3. Apresentação e projetos | `summary` | 20 a 280 caracteres (aparece na casa) |
+| 3. Resumo para análise | `summary` | 20 a 280 caracteres para avaliação da candidatura |
 | | `description` | 50 a 2000 caracteres |
 | | `tags` | 1 a 4 de `children`, `elderly`, `animals`, `education`, `health`, `food`, `housing`, `environment`, `culture`, `sport`, `disability`, `women` (DEC-028; lista **PROPOSTA**) |
 | | `projects` | até 3 (`[{title, description}]`, título 3–80, descrição até 400; extras ignorados) |
@@ -665,7 +666,9 @@ O perfil textual público degrada para `photos: []` se não houver bucket/tabela
 
 | Rota | Contrato |
 |---|---|
-| `GET /ngos/:id` | `{ngo: {id, name, summary, description, tags, projects, lotId, photos}}` |
+| `GET /ngos/:id` | `{ngo: {id, name, summary, description, tags, projects, lotId, photos, profilePending?, city?, website?, contactEmail?}}` |
+| `GET /ngo/public-profile` | `{profile: {ngoId, lotId, organizationName, revision, fields}}` para a conta responsável pela ONG aprovada com terreno publicado |
+| `POST /ngo/public-profile` | `accountId`, `ngoId`, `revision` e os campos públicos. Retorna `{profile}` com a revisão atualizada |
 | `POST /ngo/photos?ngoId=:id&position=0` | bytes crus PNG/JPEG, `Content-Type`, `X-Vila-Account`, `X-Vila-Caption: encodeURIComponent(legenda)`; `201 {photo}` pendente |
 | `GET /ngo/photos?ngoId=:id` | `{photos}` só da própria ONG |
 | `GET /admin/ngos/:id/photos` | `{photos}` para admin |
@@ -676,15 +679,23 @@ O perfil textual público degrada para `photos: []` se não houver bucket/tabela
 | `POST /admin/ngo-photos/:id/decision` | JSON `{accountId, revision, action: "approve" | "reject" | "remove"}`; `200 {photo}` |
 | `GET`/`HEAD /ngos/:ngoId/photos/:photoId` | bytes apenas da foto aprovada, ONG publicada e terreno realmente publicado |
 
-O perfil público retorna `404` sem a associação publicada, mesmo que `requested_lot_id` exista. Expõe só campos
-públicos e projetos `{title, description}`; nunca CNPJ, contato, declarações, documentos, revisão, parecer ou chave
-R2. `photos` é `[]` com galeria desligada; quando ligada contém apenas `{id, url, caption, position}` aprovados,
+O perfil público retorna `404` sem a associação publicada, mesmo que `requested_lot_id` exista. O JSON inclui apenas
+os campos públicos e os projetos `{title, description}`. CNPJ, e-mail de login, declarações, documentos, parecer,
+revisão e chave R2 ficam nas rotas autorizadas da candidatura. `photos` é `[]` com a galeria desligada.
+Quando ligada, a lista contém apenas `{id, url, caption, position}` aprovados,
 ordenados por posição e id. O perfil usa `no-store`; logo e fotos públicos usam `no-cache` com ETag. A API
 revalida a associação e a aprovação antes de responder `304`, sem abrir o corpo quando o ETag corresponde.
 Retirada ou despublicação retorna `404` mesmo com ETag anterior. Bytes privados continuam `no-store`.
 Sem bucket/tabela de galeria, a rota pública de foto retorna `404` e o perfil mantém `photos: []`. Depois de uma
 retirada administrativa (IMPL-0020, PROPOSTA) o envio de fotos e as decisões `approve`/`reject` respondem
 `409 application_withdrawn`; a remoção pelo responsável (`DELETE /ngo/photos/:id`) e por admin (`remove`) continua.
+
+Com a migração `0017`, aprovar uma nova candidatura publica o nome da ONG e o terreno. A API devolve
+`profilePending: true` e o resumo da casa fica vazio até o responsável publicar a apresentação separada.
+O editor pode usar o texto da candidatura como ponto de partida. O site HTTPS e o e-mail institucional são
+opcionais e começam vazios. A versão publicada expõe resumo, descrição, cidade de atuação, áreas, projetos e
+os contatos preenchidos. Uma alteração concorrente retorna `409 ngo_profile_changed`. Casas que já estavam
+publicadas continuam com a apresentação anterior até a primeira publicação pelo editor.
 
 Upload: responsável verificado; ONG em `submitted`, `changes_requested` ou `published`;
 até 10 fotos pendentes/aprovadas (rejeitadas e removidas liberam cota); posição inteira 0–9; legenda opcional com até 240
@@ -769,8 +780,9 @@ receber `account_deleting`. ONG já publicada continua fora da transição de re
   (só uma de duas decisões simultâneas vale, com uma linha de auditoria); candidatura inexistente → `404 not_found`.
 - Cada decisão grava `audit_events` `ngo.<action>` com o id do admin e `detail`
   `{from, to, lot, revision, hasNote}` (na aprovação, também `checks`) — sem e-mail e sem o texto da mensagem.
-- A aprovação publica a casa: `/lots` traz nome e resumo e `/ngos/:id` disponibiliza descrição, causas e projetos,
-  sem cidade ou contato. O jogo desenha o chalé gerado pela semente do terreno ([IMPL-0010](../decisions/0010-seeded-procedural-voxel-content.md)).
+- A aprovação publica a casa e o nome da ONG. O responsável publica o resumo e os demais campos da
+  [apresentação pública](#perfil-público-e-galeria-institucional-impl-0018-proposta) em outra etapa. O jogo desenha
+  o chalé gerado pela semente do terreno. [IMPL-0010](../decisions/0010-seeded-procedural-voxel-content.md)
 
 A tela dessas rotas é a seção "Candidaturas" do painel administrativo (`apps/dash`); o jogo não as chama mais.
 
