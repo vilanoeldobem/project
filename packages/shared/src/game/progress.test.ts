@@ -34,7 +34,7 @@ describe("missions (DEC-042)", () => {
   });
 
   it("counts the always-on games and the quest catalog in the ceiling", () => {
-    expect([attainableLevel(false), attainableLevel(true)]).toEqual([9, 14]);
+    expect([attainableLevel(false), attainableLevel(true)]).toEqual([13, 19]);
   });
 
   it("leaves the v1 engine without the new play missions", () => {

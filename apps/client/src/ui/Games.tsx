@@ -20,8 +20,8 @@ import { SheetNotice, SheetProgress } from "./sheet";
 
 const DIFFICULTIES = ["calma", "normal", "desafio"] as const;
 const DIFFICULTY_LABEL = { calma: "Calma", normal: "Normal", desafio: "Desafio" } as const;
-const CATEGORY_ORDER: readonly MinigameCategory[] = ["memoria", "musica", "logica", "oficina", "natureza"];
-const CATEGORY_ICON: Record<MinigameCategory, IconName> = { memoria: "star", musica: "speech", logica: "target", oficina: "gift", natureza: "snow" };
+const CATEGORY_ORDER: readonly MinigameCategory[] = ["memoria", "musica", "logica", "oficina", "natureza", "enigmas"];
+const CATEGORY_ICON: Record<MinigameCategory, IconName> = { memoria: "star", musica: "speech", logica: "target", oficina: "gift", natureza: "snow", enigmas: "compass" };
 
 export const GAMES = MINIGAMES.map((meta) => {
   if (meta.id === "jogo-da-memoria") {
@@ -148,7 +148,11 @@ export function Games() {
                       </span>
                       <span className="game-tile__summary">{game.description}</span>
                       <span className={`game-tile__status${done ? " is-done" : ""}`}>
-                        {done ? "Concluído · XP recebido" : `Primeira vitória vale +${game.meta.playXp} XP`}
+                        {done
+                          ? "Concluído · XP recebido"
+                          : game.meta.masteryXp
+                            ? `Primeira vitória +${game.meta.playXp} XP · Modos +${game.meta.masteryXp.calma}/${game.meta.masteryXp.normal}/${game.meta.masteryXp.desafio}`
+                            : `Primeira vitória vale +${game.meta.playXp} XP`}
                       </span>
                       <span className="game-mastery" aria-hidden="true">
                         {DIFFICULTIES.map((difficulty) => {

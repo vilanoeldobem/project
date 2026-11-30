@@ -475,21 +475,14 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 .glyph--season-3 { color: var(--red-2); }
 .glyph--season-4 { color: var(--pine-2); }
 .game-tray { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
-.game-board--craft, .game-board--mosaic { display: grid; gap: 6px; }
+.game-board--mosaic { display: grid; gap: 6px; }
 .game-board--lanterns { display: grid; grid-template-columns: repeat(3, 1fr); }
 .game-cell { min-height: 48px; border: 2px dashed var(--sheet-line); border-radius: 10px; background: var(--cream); color: var(--pine); cursor: pointer; display: grid; place-items: center; }
-.game-cell.is-filled { border-style: solid; border-color: var(--pine); }
-.game-cell:not(.is-filled) .glyph { opacity: 0.3; }
 .game-cell.is-lit { background: var(--gold-2); border-color: var(--gold); box-shadow: inset 0 0 0 3px var(--cream); }
 .game-cell--empty { visibility: hidden; }
 .game-sequence { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; padding: 0; list-style: none; }
 .game-sequence li { padding: 6px 10px; border-radius: 10px; background: var(--gold-2); border: 2px solid var(--gold); font-weight: 800; }
 .game-clues { margin: 8px 0 12px; padding-left: 1.2em; font-weight: 700; color: var(--ink-2); }
-.game-board--balance { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.game-pan { padding: 10px; border: 2px solid var(--sheet-line); border-radius: 12px; background: var(--cream-2); }
-.game-pan h4 { margin: 0 0 4px; color: var(--pine); }
-.game-pan__weight { margin: 0; font-weight: 900; color: var(--red); }
-.game-pan ul { margin: 6px 0 0; padding-left: 1.1em; }
 .game-answer--rows { display: grid; gap: 6px; }
 .game-answer--rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .game-summary { margin: 12px 0; padding: 4px 0 4px 14px; border: 0; border-left: 4px solid var(--leaf); border-radius: 0; background: transparent; }
@@ -578,7 +571,7 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 
 /* P09 category jump: one 44 px row that sticks to the top of the scrolling sheet. */
 .game-jump {
-  position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
+  position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px;
   margin: 0 -4px 4px; padding: 6px 4px; background: color-mix(in srgb, var(--cream) 94%, transparent);
   border-bottom: 1px solid var(--sheet-line); backdrop-filter: blur(6px);
 }
@@ -626,33 +619,12 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 .game-sequence__art { width: 28px; height: 44px; }
 .game-sequence__label { max-width: 64px; color: var(--ink-2); font-size: 0.64rem; line-height: 1.1; text-align: center; }
 
-/* Oficina dos Presentes: a workbench tray of pieces and a wrapped board, with a preview of the chosen shape. */
-.craft-studio {
-  display: grid; gap: 10px; max-width: 560px; margin: 0 auto 14px; padding: 12px;
-  border: 2px solid var(--sheet-line); border-radius: 16px; background: linear-gradient(180deg, var(--cream-2), var(--cream));
-}
 .game-tray--pieces {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 6px; margin: 0; padding: 8px;
   border: 2px dashed var(--sheet-line); border-radius: 12px; background: var(--cream);
 }
 .game-piece { min-height: 72px; padding: 6px; }
-.game-piece .glyph { width: 36px; height: 36px; }
 .game-piece.is-on { transform: translateY(-2px); border-color: var(--gold); }
-.game-board--craft {
-  max-width: 380px; margin: 0 auto; padding: 8px; border: 3px solid var(--pine); border-radius: 14px;
-  background: radial-gradient(circle at 50% 0, var(--cream), var(--cream-2)); box-shadow: inset 0 0 0 3px var(--cream);
-}
-.game-board--craft .game-cell { aspect-ratio: 1; }
-.game-cell { position: relative; transition: border-color var(--dur-state) var(--ease-out), background var(--dur-state) var(--ease-out), box-shadow var(--dur-state) var(--ease-out); }
-.game-cell.is-filled { animation: tile-place 220ms var(--ease-out); }
-.game-cell.is-preview { border-style: solid; border-color: var(--gold); background: color-mix(in srgb, var(--cream) 72%, var(--gold-2)); box-shadow: 0 0 0 3px var(--gold-2); }
-.game-cell.is-preview:not(.is-filled) .glyph { opacity: 0.62; }
-.game-cell.is-wrong { border-style: solid; border-color: var(--red); background: #fbe3dc; }
-.game-cell__wrong {
-  position: absolute; top: 2px; right: 2px; display: grid; place-items: center; width: 18px; height: 18px;
-  border-radius: 50%; background: var(--red); color: var(--cream); font-size: 0.72rem; font-weight: 900;
-}
-@keyframes tile-place { 45% { transform: scale(0.94); } }
 
 /* Correio do Polo: letters on one side and houses on the other, not two anonymous token rows. */
 .deduce-scene { display: grid; gap: 8px; }
@@ -662,49 +634,9 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 .game-letter, .game-house { width: 100%; min-height: 64px; align-items: flex-start; text-align: left; }
 .game-letter .glyph, .game-house .glyph { width: 44px; height: 44px; }
 
-/* Balança da Feira: the two interactive pans hang from one beam, so the board is the scale itself. */
-.balance-scene { display: grid; gap: 8px; max-width: 760px; margin-inline: auto; }
-.game-board--balance {
-  position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; max-width: 760px; margin: 0 auto; padding-top: 44px;
-}
-.game-board--balance::before {
-  content: ""; position: absolute; top: 10px; left: 14%; right: 14%; height: 8px; border-radius: 999px; background: var(--pine);
-  transform: rotate(var(--tilt, 0deg)); transform-origin: center; transition: transform 300ms var(--ease-out);
-}
-.game-board--balance::after {
-  content: ""; position: absolute; top: 16px; left: 50%; width: 8px; height: 28px; border-radius: 4px; background: var(--pine); transform: translateX(-50%);
-}
-.game-pan {
-  position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px;
-  border: 2px solid var(--sheet-line); border-radius: 12px; background: var(--cream-2); transition: transform 300ms var(--ease-out);
-}
-.game-pan::before { content: ""; position: absolute; top: -26px; left: 50%; width: 2px; height: 26px; background: var(--pine); }
-.game-pan[data-side="left"] { transform: translateY(var(--left-drop, 0)); }
-.game-pan[data-side="right"] { transform: translateY(var(--right-drop, 0)); }
-.game-pan h4 { margin: 0 0 4px; color: var(--pine); }
-.game-pan__weight { margin: 0; color: var(--red); font-weight: 900; }
-.game-pan__weight span { color: var(--ink-2); font-size: 0.8rem; }
-.game-pan__items { display: grid; gap: 4px; min-height: 44px; margin: 0; padding: 0; list-style: none; }
-.game-pan__item {
-  display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 4px 6px;
-  border: 1px solid var(--sheet-line); border-radius: 10px; background: var(--cream); color: var(--ink);
-  font: inherit; font-size: 0.78rem; font-weight: 800; text-align: left; cursor: pointer;
-}
-.game-pan__item .glyph { width: 28px; height: 28px; flex: none; }
-.game-pan__item small { margin-left: auto; color: var(--red); font-weight: 900; }
-.game-pan__drop {
-  display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin-top: auto;
-  border: 2px dashed var(--pine); border-radius: 10px; background: var(--cream); color: var(--pine);
-  font: inherit; font-weight: 800; cursor: pointer;
-}
-.game-pan__drop:disabled { opacity: 0.55; cursor: default; }
-.game-pan__drop .game-icon { width: 15px; height: 15px; }
-.balance-readout { margin: 0; color: var(--ink-2); font-weight: 800; text-align: center; }
 .game-tray--goods { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 6px; margin: 0; }
 .game-good { flex-direction: row; justify-content: flex-start; min-height: 64px; padding: 6px 8px; text-align: left; }
-.game-good .glyph { width: 32px; height: 32px; flex: none; }
 .game-good span { min-width: 0; overflow-wrap: anywhere; }
-.game-good small { margin-left: auto; color: var(--red); font-weight: 900; }
 
 /* Mosaico do Coreto: a lit tile, its mirror preview and the centre line that explains the rule. */
 .mosaic-scene { display: grid; gap: 6px; max-width: 420px; margin-inline: auto; }
@@ -717,6 +649,95 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 .mosaic-tile__mark .game-icon { width: 16px; height: 16px; }
 .mosaic-note { margin: 0; text-align: center; }
 
+/* Grade do Campanário: a real grid, its number pad and the four tower rails. */
+.grid-scene { display: grid; gap: 8px; max-width: 560px; margin: 4px auto 14px; }
+.game-hud { margin: 0; color: var(--ink-2); font-size: .8rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.game-xp { margin: 2px 0 0; color: var(--red); font-size: .78rem; font-weight: 800; }
+.grid-frame {
+  display: grid; grid-template-columns: 28px minmax(0, 1fr) 28px; grid-template-rows: 28px auto 28px;
+  grid-template-areas: ". n ." "w g e" ". s ."; gap: 4px;
+}
+.grid-rail { display: grid; gap: 2px; }
+.grid-rail--north { grid-area: n; }
+.grid-rail--south { grid-area: s; }
+.grid-rail--west { grid-area: w; }
+.grid-rail--east { grid-area: e; }
+.grid-rail__clue { display: grid; place-items: center; min-width: 24px; min-height: 24px; border-radius: 6px; background: var(--cream-2); color: var(--ink-2); font-size: .72rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+.grid-grid { grid-area: g; display: grid; gap: 2px; padding: 4px; border: 3px solid var(--pine); border-radius: 14px; background: var(--cream-2); }
+.grid-scene > .grid-grid { grid-area: auto; width: 100%; margin-inline: auto; }
+.grid-cell {
+  position: relative; display: grid; place-items: center; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0;
+  border: 1px solid var(--sheet-line); border-radius: 6px; background: var(--cream); color: var(--pine);
+  font: inherit; font-size: clamp(.85rem, 2.6vw, 1.25rem); font-weight: 900; cursor: pointer;
+}
+.grid-cell[data-given] { background: var(--cream-2); color: var(--ink); }
+.grid-cell[data-box-right] { border-right: 2px solid var(--pine); }
+.grid-cell[data-box-bottom] { border-bottom: 2px solid var(--pine); }
+.grid-cell[data-conflict] { border-color: var(--red); background: #fbe3dc; }
+.grid-cell[data-conflict]::after { content: "!"; position: absolute; top: 1px; right: 2px; color: var(--red); font-size: .6rem; font-weight: 900; }
+.grid-cell.is-cursor { outline: 3px solid var(--gold); outline-offset: -3px; }
+.grid-cell:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.grid-notes { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; height: 100%; align-items: center; justify-items: center; color: var(--ink-2); font-size: .5rem; font-weight: 800; line-height: 1; }
+.grid-pad { display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr)); gap: 6px; max-width: 380px; margin: 0 auto; }
+.grid-pad .btn { min-height: 44px; padding: 0; font-variant-numeric: tabular-nums; }
+.game-actions--board { justify-content: flex-start; margin-left: 0; }
+
+/* Pintura por Números: the clue rails, the two mark states and the board. */
+.nonogram-scene { display: grid; gap: 8px; max-width: 620px; margin: 4px auto 14px; }
+.nonogram-frame { display: grid; grid-template-columns: 56px minmax(0, 1fr); grid-template-rows: auto auto; gap: 4px; align-items: stretch; }
+.nonogram-col-clues { grid-column: 2; grid-row: 1; display: grid; gap: 1px; align-items: end; }
+.nonogram-row-clues { grid-column: 1; grid-row: 2; display: grid; gap: 1px; }
+.nonogram-board { grid-column: 2; grid-row: 2; display: grid; gap: 0; border: 3px solid var(--pine); border-radius: 12px; overflow: hidden; background: var(--cream-2); }
+.nonogram-clue-stack { display: flex; flex-direction: column; align-items: center; justify-content: end; min-height: 24px; color: var(--ink-2); font-size: .58rem; font-weight: 900; line-height: 1.05; }
+.nonogram-clue-line { display: flex; align-items: center; justify-content: flex-end; gap: 3px; min-height: 20px; padding-right: 3px; color: var(--ink-2); font-size: .58rem; font-weight: 900; }
+.nonogram-cell { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--sheet-line); background: var(--cream); color: var(--pine); font: inherit; font-size: .8rem; cursor: pointer; }
+.nonogram-cell--filled { background: var(--pine); color: var(--cream); }
+.nonogram-cell--crossed { background: var(--cream-2); color: var(--red); }
+.nonogram-cell.is-cursor { outline: 3px solid var(--gold); outline-offset: -3px; z-index: 1; }
+.nonogram-cell:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.nonogram-row-hint { display: none; margin: 0; color: var(--ink-2); font-size: .78rem; font-weight: 800; }
+
+/* Oficina dos Presentes: the tray, the silhouette and seven non-colour piece patterns. */
+.packing-scene { display: grid; gap: 8px; max-width: 620px; margin: 4px auto 14px; }
+.packing-studio { display: grid; gap: 10px; padding: 12px; border: 2px solid var(--sheet-line); border-radius: 16px; background: linear-gradient(180deg, var(--cream-2), var(--cream)); }
+.packing-glyph { display: grid; gap: 2px; width: 44px; height: 44px; margin: 0 auto; }
+.packing-glyph__empty { background: transparent; }
+.packing-mark { display: block; border-radius: 2px; background: var(--pine); }
+.packing-mark--star { background: var(--gold); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.packing-mark--stripe { background: repeating-linear-gradient(45deg, var(--pine) 0 3px, var(--leaf) 3px 6px); }
+.packing-mark--dot { background: radial-gradient(circle at 50% 50%, var(--pine) 0 35%, var(--gold-2) 36% 100%); }
+.packing-mark--wave { background: repeating-linear-gradient(0deg, var(--leaf) 0 2px, var(--cream) 2px 5px); }
+.packing-mark--diamond { background: var(--red); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.packing-mark--grid { background-color: var(--gold-2); background-image: linear-gradient(var(--pine) 1px, transparent 1px), linear-gradient(90deg, var(--pine) 1px, transparent 1px); background-size: 6px 6px; }
+.packing-mark--snow { background: radial-gradient(circle at 30% 30%, var(--cream) 1px, transparent 2px), radial-gradient(circle at 70% 70%, var(--cream) 1px, transparent 2px), var(--pine); }
+.game-board--packing { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; max-width: 420px; margin: 0 auto; padding: 8px; border: 3px solid var(--pine); border-radius: 14px; background: var(--cream-2); }
+.packing-cell { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--sheet-line); border-radius: 6px; background: var(--cream); cursor: pointer; }
+.packing-cell .packing-mark { width: 100%; height: 100%; }
+.packing-cell--outside { background: var(--cream-2); border-style: dashed; cursor: default; opacity: .45; }
+.packing-cell--filled { border-color: var(--pine); }
+.packing-cell.is-cursor { outline: 3px solid var(--gold); outline-offset: -3px; z-index: 1; }
+.packing-cell:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+
+/* Balança da Feira: two pans, a text result and one parcel per portion. */
+.scale-scene { display: grid; gap: 8px; max-width: 620px; margin: 4px auto 14px; }
+.scale-board { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 28px; }
+.scale-board::before { content: ""; position: absolute; top: 8px; left: 12%; right: 12%; height: 7px; border-radius: 999px; background: var(--pine); transform: rotate(var(--tilt, 0deg)); transform-origin: center; transition: transform 300ms var(--ease-out); }
+.scale-pan { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px; border: 2px solid var(--sheet-line); border-radius: 12px; background: var(--cream-2); }
+.scale-pan h4 { margin: 0; color: var(--pine); }
+.scale-pan__count { margin: 0; color: var(--ink-2); font-size: .8rem; font-weight: 800; }
+.scale-pan__items { display: grid; gap: 4px; min-height: 44px; margin: 0; padding: 0; list-style: none; }
+.scale-item { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 44px; padding: 4px 6px; border: 1px solid var(--sheet-line); border-radius: 10px; background: var(--cream); color: var(--ink); font: inherit; font-size: .8rem; font-weight: 800; text-align: left; cursor: pointer; }
+.scale-parcel { width: 30px; height: 30px; flex: none; }
+.scale-parcel--star { color: var(--gold); }
+.scale-parcel--stripe { color: var(--red); }
+.scale-parcel--dot { color: var(--leaf); }
+.scale-parcel--wave { color: var(--pine-2); }
+.scale-parcel--diamond { color: var(--red-2); }
+.scale-parcel--grid { color: var(--pine); }
+.scale-parcel--snow { color: var(--gold-2); }
+.scale-drop { min-height: 44px; margin-top: auto; }
+.scale-readout { margin: 0; color: var(--ink-2); font-weight: 800; text-align: center; }
+
 @media (max-width: 900px) {
   .game-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .game-overview { grid-template-columns: 1fr; }
@@ -725,7 +746,17 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 }
 @media (max-width: 620px) {
   .game-grid { grid-template-columns: 1fr; }
+  .game-jump { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .game-group__head h3 { scroll-margin-top: 118px; }
   .game-jump button { flex-direction: column; gap: 1px; padding: 2px 4px; font-size: 0.68rem; }
+  .nonogram-scene { margin-inline: -6px; }
+  .nonogram-frame { grid-template-columns: minmax(0, 1fr); }
+  .nonogram-col-clues { grid-column: 1; }
+  .nonogram-row-clues { display: none; }
+  .nonogram-board { grid-column: 1; }
+  .nonogram-row-hint { display: block; }
+  .scale-board { grid-template-columns: 1fr; padding-top: 0; }
+  .scale-board::before { display: none; }
   .game-jump .game-icon { width: 14px; height: 14px; }
   .deduce-stop { grid-template-columns: 1fr; }
   .game-tray--goods { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -810,9 +841,9 @@ small { color: var(--ink-2); font-size: 0.82rem; }
   .toast { animation: none; }
   .btn, .icon-btn, .hud__missions, .hud__quest, .hud__quest-bar > span,
   .sheet-progress > span, .xp__bar span, .sheet-tab, .game-card, .card__inner,
-  .game-cell, .lantern__art, .game-pan, .game-board--balance::before,
+  .game-cell, .lantern__art, .scale-board::before,
   .game-tile, .game-tile__cover .minigame-art, .game-tile__play .game-icon { transition: none; }
-  .card--ok .card__face--front, .game-cell.is-filled { animation: none; }
+  .card--ok .card__face--front { animation: none; }
   .game-tile:hover, .game-tile:hover .game-tile__cover .minigame-art, .game-tile:hover .game-tile__play .game-icon,
   .game-card.lantern:not(:disabled):hover .lantern__art { transform: none; }
 }

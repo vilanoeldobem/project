@@ -9,11 +9,7 @@ import { useMemo, useState } from "react";
 import { gameById, type MinigameCategory } from "@vila/shared/game/quests-v2/minigames";
 
 import {
-  balanceCorrect,
-  balanceScore,
   canSkip,
-  craftCorrect,
-  craftScore,
   deduceCorrect,
   deduceScore,
   matchCorrect,
@@ -22,30 +18,43 @@ import {
   mosaicScore,
   orderCorrect,
   orderScore,
-  recallCorrect,
-  recallScore,
   storyGame,
-  type BalanceSide,
   type Difficulty,
   type MatchPuzzle,
   type OrderPuzzle,
+  type Puzzle,
   type StoryGameId,
 } from "../game/story-games";
 import { cue, loadGameDifficulty, recordMinigamePlay, saveGameDifficulty } from "../game/minigame-play";
 import { useVila } from "../game/store";
+import { GridBoard } from "./boards/GridBoard";
+import { PackingBoard } from "./boards/PackingBoard";
+import { ScaleBoard } from "./boards/ScaleBoard";
+import { LanternBoard } from "./boards/LanternBoard";
+import { NonogramBoard } from "./boards/NonogramBoard";
 import { GameSummary } from "./GameSummary";
 import { Icon, type IconName } from "./icons";
 import { MinigameArt } from "./MinigameArt";
 import { Panel } from "./Panel";
-import { BalanceBoard, CraftBoard, DeduceBoard, MosaicBoard, RecallBoard } from "./StoryBoards";
+import { DeduceBoard, MosaicBoard } from "./StoryBoards";
 import { TokenGlyph } from "./TokenGlyph";
 
-const CATEGORY_ICON: Record<MinigameCategory, IconName> = { memoria: "star", musica: "speech", logica: "target", oficina: "gift", natureza: "snow" };
+const CATEGORY_ICON: Record<MinigameCategory, IconName> = { memoria: "star", musica: "speech", logica: "target", oficina: "gift", natureza: "snow", enigmas: "compass" };
 const DIFFICULTIES: readonly { id: Difficulty; label: string }[] = [
   { id: "calma", label: "Calma" },
   { id: "normal", label: "Normal" },
   { id: "desafio", label: "Desafio" },
 ];
+
+/** Boards that render their own primary action and keep their state while paused. */
+const BOARD_OWNS_ACTIONS: Partial<Record<Puzzle["kind"], true>> = {
+  sudoku: true,
+  skyscrapers: true,
+  nonogram: true,
+  recall: true,
+  packing: true,
+  scale: true,
+};
 
 interface Finished {
   xp: number;
@@ -76,8 +85,6 @@ export function StoryGamePanel({
   const [round, setRound] = useState(0);
   const [picks, setPicks] = useState<string[]>([]);
   const [pairs, setPairs] = useState<Record<string, string>>({});
-  const [placements, setPlacements] = useState<Record<string, string>>({});
-  const [sides, setSides] = useState<Record<string, BalanceSide | undefined>>({});
   const [chosen, setChosen] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [attempts, setAttempts] = useState(0);
@@ -92,8 +99,6 @@ export function StoryGamePanel({
   const clear = () => {
     setPicks([]);
     setPairs({});
-    setPlacements({});
-    setSides({});
     setChosen([]);
     setSelected(null);
     setStatus("");
@@ -115,13 +120,13 @@ export function StoryGamePanel({
     clear();
   };
 
-  const win = () => {
+  const win = (finalMoves = moves, finalAttempts = attempts) => {
     const before = useVila.getState().progress;
     const xp = recordMinigamePlay(gameId, difficulty, record, () => useVila.getState().progress);
     if (interactionId && questId) record(questId, interactionId);
     if (done) notify(done);
     cue("win");
-    setFinished({ xp, firstWin: !before.completed[game.playMissionId], difficulty, moves, attempts });
+    setFinished({ xp, firstWin: !before.completed[game.playMissionId], difficulty, moves: finalMoves, attempts: finalAttempts });
   };
 
   const skip = () => {
@@ -140,6 +145,7 @@ export function StoryGamePanel({
   };
 
   const frozen = finished !== null;
+  const ownsActions = BOARD_OWNS_ACTIONS[puzzle.kind] === true;
   const movePicks = (value: string[] | ((current: string[]) => string[])) => {
     setMoves((m) => m + 1);
     setPicks(value);
@@ -147,16 +153,6 @@ export function StoryGamePanel({
   const movePairs = (value: Record<string, string> | ((current: Record<string, string>) => Record<string, string>)) => {
     setMoves((m) => m + 1);
     setPairs(value);
-  };
-  const movePlacements = (value: Record<string, string> | ((current: Record<string, string>) => Record<string, string>)) => {
-    setMoves((m) => m + 1);
-    setPlacements(value);
-  };
-  const moveSides = (
-    value: Record<string, BalanceSide | undefined> | ((current: Record<string, BalanceSide | undefined>) => Record<string, BalanceSide | undefined>)
-  ) => {
-    setMoves((m) => m + 1);
-    setSides(value);
   };
   const moveChosen = (value: string[] | ((current: string[]) => string[])) => {
     setMoves((m) => m + 1);
@@ -177,18 +173,9 @@ export function StoryGamePanel({
       case "match":
         if (matchCorrect(puzzle, pairs)) return win();
         return wrong(`${matchScore(puzzle, pairs)} de ${puzzle.left.length} pares certos. Tente outra vez.`);
-      case "craft":
-        if (craftCorrect(puzzle, placements)) return win();
-        return wrong(`${craftScore(puzzle, placements)} de ${puzzle.slots.length} peças no lugar. Tente outra vez.`);
       case "deduce":
         if (deduceCorrect(puzzle, pairs)) return win();
         return wrong(`${deduceScore(puzzle, pairs)} de ${puzzle.letters.length} cartas entregues. Tente outra vez.`);
-      case "recall":
-        if (recallCorrect(puzzle, picks)) return win();
-        return wrong(`${recallScore(puzzle, picks)} de ${puzzle.sequence.length} lanternas na ordem. Tente outra vez.`);
-      case "balance":
-        if (balanceCorrect(puzzle, sides)) return win();
-        return wrong(`${balanceScore(puzzle, sides)} de ${puzzle.goods.length} porções na balança. Tente outra vez.`);
       case "mosaic":
         if (mosaicCorrect(puzzle, chosen)) return win();
         return wrong(`${mosaicScore(puzzle, chosen)} de ${puzzle.solution.length} telhas. Tente outra vez.`);
@@ -217,9 +204,11 @@ export function StoryGamePanel({
         >
           {canSkip(attempts) ? "Pular minijogo" : "Pular"}
         </button>
-        <button className="btn btn--primary" type="button" onClick={check} disabled={paused}>
-          Conferir
-        </button>
+        {!ownsActions && (
+          <button className="btn btn--primary" type="button" onClick={check} disabled={paused}>
+            Conferir
+          </button>
+        )}
       </div>
     </div>
   );
@@ -233,6 +222,12 @@ export function StoryGamePanel({
           <p className="game-place">
             {game.locationLabel} · {game.hostName}
           </p>
+          {game.masteryXp && (
+            <p className="game-xp">
+              Primeira vitória +{game.playXp} XP ·{" "}
+              {DIFFICULTIES.map((item) => `${item.label} +${game.masteryXp?.[item.id] ?? 0}`).join(" · ")}
+            </p>
+          )}
           <button className="game-link" type="button" onClick={() => open({ kind: "games" })}>
             Voltar aos minijogos
           </button>
@@ -271,20 +266,84 @@ export function StoryGamePanel({
         />
       )}
 
-      {!finished && (paused ? (
+      {!finished && (puzzle.kind === "sudoku" || puzzle.kind === "skyscrapers" ? (
+        <>
+          {paused && <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>}
+          <GridBoard
+            key={`${difficulty}-${round}`}
+            puzzle={puzzle}
+            frozen={frozen || paused}
+            moves={moves}
+            attempts={attempts}
+            onMove={() => setMoves((m) => m + 1)}
+            onAttempt={() => setAttempts((a) => a + 1)}
+            onWin={win}
+          />
+        </>
+      ) : puzzle.kind === "nonogram" ? (
+        <>
+          {paused && <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>}
+          <NonogramBoard
+            key={`${difficulty}-${round}`}
+            puzzle={puzzle}
+            frozen={frozen || paused}
+            moves={moves}
+            attempts={attempts}
+            onMove={() => setMoves((m) => m + 1)}
+            onAttempt={() => setAttempts((a) => a + 1)}
+            onWin={win}
+          />
+        </>
+      ) : puzzle.kind === "recall" ? (
+        <>
+          {paused && <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>}
+          <LanternBoard
+            key={`${difficulty}-${round}`}
+            puzzle={puzzle}
+            frozen={frozen || paused}
+            moves={moves}
+            attempts={attempts}
+            onMove={() => setMoves((m) => m + 1)}
+            onAttempt={() => setAttempts((a) => a + 1)}
+            onWin={win}
+          />
+        </>
+      ) : puzzle.kind === "packing" ? (
+        <>
+          {paused && <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>}
+          <PackingBoard
+            key={`${difficulty}-${round}`}
+            puzzle={puzzle}
+            frozen={frozen || paused}
+            moves={moves}
+            attempts={attempts}
+            onMove={() => setMoves((m) => m + 1)}
+            onAttempt={() => setAttempts((a) => a + 1)}
+            onWin={win}
+          />
+        </>
+      ) : puzzle.kind === "scale" ? (
+        <>
+          {paused && <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>}
+          <ScaleBoard
+            key={`${difficulty}-${round}`}
+            puzzle={puzzle}
+            frozen={frozen || paused}
+            moves={moves}
+            attempts={attempts}
+            onMove={() => setMoves((m) => m + 1)}
+            onAttempt={() => setAttempts((a) => a + 1)}
+            onWin={win}
+          />
+        </>
+      ) : paused ? (
         <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>
       ) : puzzle.kind === "order" ? (
         <OrderBoard puzzle={puzzle} picks={picks} setPicks={movePicks} frozen={frozen} />
       ) : puzzle.kind === "match" ? (
         <MatchBoard puzzle={puzzle} pairs={pairs} setPairs={movePairs} selected={selected} setSelected={setSelected} frozen={frozen} />
-      ) : puzzle.kind === "craft" ? (
-        <CraftBoard puzzle={puzzle} placements={placements} setPlacements={movePlacements} selected={selected} setSelected={setSelected} frozen={frozen} attempts={attempts} />
       ) : puzzle.kind === "deduce" ? (
         <DeduceBoard puzzle={puzzle} pairs={pairs} setPairs={movePairs} selected={selected} setSelected={setSelected} frozen={frozen} />
-      ) : puzzle.kind === "recall" ? (
-        <RecallBoard puzzle={puzzle} picks={picks} setPicks={movePicks} frozen={frozen} />
-      ) : puzzle.kind === "balance" ? (
-        <BalanceBoard puzzle={puzzle} sides={sides} setSides={moveSides} frozen={frozen} />
       ) : (
         <MosaicBoard puzzle={puzzle} chosen={chosen} setChosen={moveChosen} frozen={frozen} />
       ))}

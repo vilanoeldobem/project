@@ -107,7 +107,7 @@ as quests ligadas. Posições e rótulos são sugestões PROPOSTA; a copy diz
 
 ## 3b. Minijogos ancorados (IMPL-0038)
 
-Os quinze minijogos não criam geradores novos: cada um tem um anel de luz no chão, sem colisor, ao lado de um
+Os dezoito minijogos não criam geradores de voxels novos: cada um tem um anel de luz no chão, sem colisor, ao lado de um
 cenário existente (lojas, prédios cívicos, parques, praças, o lago, a feira e o balcão do correio). O anel é desenhado
 numa malha agregada, a ação contextual única do HUD abre o jogo e a tabela de lugares é `minigame-sites.ts`; a lista
 com anfitrião e categoria está em [quests-v2.md](quests-v2.md#8-minijogos-ancorados-impl-0038).

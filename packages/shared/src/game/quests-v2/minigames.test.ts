@@ -22,9 +22,9 @@ const win = (p: Progress, id: MinigameId, eventId = "win") =>
   applyEventIn(STORY_CATALOG, p, gameById(id)!.playMissionId, eventId).progress;
 
 describe("minigames", () => {
-  it("has fifteen unique ids and keeps the memory event", () => {
-    expect(MINIGAMES).toHaveLength(15);
-    expect(new Set(MINIGAMES.map((game) => game.id)).size).toBe(15);
+  it("has eighteen unique ids and keeps the memory event", () => {
+    expect(MINIGAMES).toHaveLength(18);
+    expect(new Set(MINIGAMES.map((game) => game.id)).size).toBe(18);
     expect(MINIGAMES.find((game) => game.id === "jogo-da-memoria")?.eventId).toBe("memory-win");
   });
 
@@ -44,9 +44,9 @@ describe("minigames", () => {
       expect(game.hostName, game.id).not.toBe("");
       expect(game.hostRole, game.id).not.toBe("");
       expect(game.flavor.length, game.id).toBeGreaterThan(10);
-      expect(["memoria", "musica", "logica", "oficina", "natureza"]).toContain(game.category);
+      expect(["memoria", "musica", "logica", "oficina", "natureza", "enigmas"]).toContain(game.category);
       expect(game.playMissionId, game.id).toBe(game.id === "jogo-da-memoria" ? "play-memory" : `minigame-${game.id}`);
-      expect(game.playXp, game.id).toBe(game.id === "jogo-da-memoria" ? 40 : 25);
+      expect(game.playXp, game.id).toBe(game.id === "jogo-da-memoria" ? 40 : ["grade-do-campanario", "torres-do-campanario", "pintura-por-numeros"].includes(game.id) ? 30 : 25);
     }
   });
 
@@ -59,22 +59,32 @@ describe("minigames", () => {
     for (const game of MINIGAMES) expect(known.has(`${game.hostName}|${game.hostRole}`), game.id).toBe(true);
   });
 
-  it("has one play mission per first win and the four mastery milestones", () => {
-    expect(MINIGAME_PLAY_MISSIONS).toHaveLength(14);
-    expect(new Set(MINIGAME_PLAY_MISSIONS.map((mission) => mission.id)).size).toBe(14);
-    expect(MINIGAME_PLAY_MISSIONS.every((mission) => mission.track === "play" && mission.target === 1 && mission.xp === 25)).toBe(true);
+  it("has one first-win mission per game and one mastery mission per new difficulty", () => {
+    expect(MINIGAME_PLAY_MISSIONS).toHaveLength(26);
+    expect(new Set(MINIGAME_PLAY_MISSIONS.map((mission) => mission.id)).size).toBe(26);
     expect(MINIGAME_PLAY_MISSIONS.some((mission) => mission.id === "play-memory")).toBe(false);
+    expect(MINIGAME_PLAY_MISSIONS.every((mission) => mission.track === "play" && mission.target === 1)).toBe(true);
+    const firstWins = MINIGAME_PLAY_MISSIONS.filter((mission) => !/-calma$|-normal$|-desafio$/.test(mission.id));
+    expect(firstWins).toHaveLength(17);
+    expect(firstWins.every((mission) => mission.xp === 25 || mission.id === "minigame-grade-do-campanario" || mission.id === "minigame-torres-do-campanario" || mission.id === "minigame-pintura-por-numeros")).toBe(true);
+    for (const game of ["grade-do-campanario", "torres-do-campanario", "pintura-por-numeros"]) {
+      expect(MINIGAME_PLAY_MISSIONS.filter((mission) => mission.id.startsWith(`minigame-${game}-`)).map((mission) => mission.xp)).toEqual([10, 15, 25]);
+    }
     expect(MINIGAME_MILESTONES.map((milestone) => [milestone.id, milestone.counterKey, milestone.threshold, milestone.xp])).toEqual([
       ["minigame-marco-5", "minigame-wins", 5, 50],
       ["minigame-marco-10", "minigame-wins", 10, 75],
       ["minigame-marco-15", "minigame-wins", 15, 120],
       ["minigame-marco-desafio", "minigame-challenge-wins", 5, 100],
+      ["minigame-marco-18", "minigame-wins", 18, 150],
+      ["minigame-marco-desafio-10", "minigame-challenge-wins", 10, 100],
     ]);
     expect(MINIGAME_MILESTONES.map((milestone) => milestone.reward)).toEqual([
       null,
       null,
       { kind: "cosmetic", cosmeticId: "special-minigame-lights" },
       { kind: "cosmetic", cosmeticId: "back-minigame-sash" },
+      null,
+      null,
     ]);
   });
 });
@@ -92,8 +102,23 @@ describe("play XP and mastery", () => {
     expect(minigameCounters(p)["minigame-challenge-wins"]).toBe(0);
   });
 
-  it("settles five and ten distinct wins, then all fifteen and the challenge", () => {
+  it("pays the new game first win and each mastery difficulty once", () => {
+    let p = applyEventIn(STORY_CATALOG, EMPTY_PROGRESS, "minigame-grade-do-campanario", "win").progress;
+    expect(p.xp).toBe(30);
+    p = applyEventIn(STORY_CATALOG, p, "minigame-grade-do-campanario", "win-normal").progress;
+    expect(p.xp).toBe(30);
+    p = applyEventIn(STORY_CATALOG, p, "minigame-grade-do-campanario-normal", "win-normal").progress;
+    expect(p.xp).toBe(45);
+    expect(applyEventIn(STORY_CATALOG, p, "minigame-grade-do-campanario-normal", "win-normal").progress).toBe(p);
+    p = applyEventIn(STORY_CATALOG, p, "minigame-grade-do-campanario-calma", "win-calma").progress;
+    expect(p.xp).toBe(55);
+    p = applyEventIn(STORY_CATALOG, p, "minigame-grade-do-campanario-desafio", "win-desafio").progress;
+    expect(p.xp).toBe(80);
+  });
+
+  it("settles five and ten distinct wins, then all eighteen and the challenge", () => {
     const five = ["sino-afinado", "fio-do-tempo", "treno-na-neve", "coro-dos-nomes", "mapa-das-estrelas"] as const;
+    const ten = [...five, "lago-dos-reflexos", "ponte-das-pegadas", "forno-da-memoria", "jardim-das-estacoes", "oficina-dos-presentes"] as const;
     let p = EMPTY_PROGRESS;
     for (const id of five) p = win(p, id);
     expect(p.xp).toBe(125 + 50);
@@ -104,13 +129,14 @@ describe("play XP and mastery", () => {
 
     let all = EMPTY_PROGRESS;
     for (const game of MINIGAMES) all = win(all, game.id);
-    expect(all.xp).toBe(635);
+    expect(all.xp).toBe(875);
     expect(all.completed["minigame-marco-5"]).toBe(true);
     expect(all.completed["minigame-marco-10"]).toBe(true);
     expect(all.completed["minigame-marco-15"]).toBe(true);
-    for (const id of five) all = win(all, id, "win-desafio");
-    expect(all.xp).toBe(735);
+    for (const id of ten) all = win(all, id, "win-desafio");
+    expect(all.xp).toBe(1075);
     expect(all.completed["minigame-marco-desafio"]).toBe(true);
+    expect(all.completed["minigame-marco-desafio-10"]).toBe(true);
   });
 
   it("unlocks the two free cosmetics only with their milestones", () => {

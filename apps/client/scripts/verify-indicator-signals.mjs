@@ -1,11 +1,14 @@
 // Exercises the actual panels with a disposable browser profile and in-memory test observations.
 // No account, remote API, analytics, or persistent telemetry is used.
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
+const out = new URL("../verify-output/", import.meta.url).pathname;
+mkdirSync(out, { recursive: true });
 const server = await createServer({ root, mode: "workers", logLevel: "error", server: { host: "127.0.0.1", port: 0, hmr: false } });
 let browser;
 try {
@@ -15,7 +18,7 @@ try {
     executablePath: process.env.CHROMIUM_PATH || undefined,
     env: { ...process.env, TMPDIR: "/tmp" },
   });
-  const context = await browser.newContext({serviceWorkers: "block"});
+  const context = await browser.newContext({serviceWorkers: "block", viewport: {width: 1440, height: 900}});
   await context.route("**/*", route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
   await context.routeWebSocket("**/*", socket => socket.close());
   const page = await context.newPage();
@@ -37,24 +40,13 @@ try {
   await page.getByRole("status", {name: /conex.* nesta praça/}).waitFor({state: "detached"});
 
   const games = await page.evaluate(() => window.signalsProbe.games);
-  assert.equal(games.length, 14);
+  assert.equal(games.length, 17);
   const launchGame = async game => {
     await catalog();
     await page.locator(`[data-game-id="${game.id}"]`).click();
     await page.getByRole("dialog", {name: game.title}).waitFor();
   };
-  // Any subset of the portions whose weights add up to half the tray. The puzzle itself has no stored answer.
-  const half = (goods, target) => {
-    const sums = new Map([[0, []]]);
-    for (const good of goods) {
-      for (const [sum, ids] of [...sums]) {
-        const next = sum + good.weight;
-        if (next <= target && !sums.has(next)) sums.set(next, [...ids, good.id]);
-      }
-    }
-    return new Set(sums.get(target) ?? []);
-  };
-  const solve = async puzzle => {
+  const solve = async (puzzle, shots = {}) => {
     switch (puzzle.kind) {
       case "order":
         for (const id of puzzle.solution) {
@@ -69,40 +61,60 @@ try {
           await button(right.label).click();
         }
         break;
-      case "craft": {
-        const used = new Set();
-        for (const slot of puzzle.slots) {
-          const tile = puzzle.tiles.find(t => t.art?.kind === "tile" && t.art.shape === slot.solution && !used.has(t.id));
-          used.add(tile.id);
-          await page.locator(`[data-tile="${tile.id}"]`).click();
-          await page.locator(`[data-slot="${slot.id}"]`).click();
-        }
-        break;
-      }
       case "deduce":
         for (const [letterId, recipientId] of Object.entries(puzzle.solution)) {
           await page.locator(`[data-letter="${letterId}"]`).click();
           await page.locator(`[data-recipient="${recipientId}"]`).click();
         }
         break;
-      case "recall":
-        await button("Ver a sequência").click();
-        for (const id of puzzle.sequence) await page.locator(`.game-board--lanterns [data-lantern="${id}"]`).click();
-        break;
-      case "balance": {
-        const left = half(puzzle.goods, puzzle.target);
-        for (const good of puzzle.goods) {
-          await page.locator(`[data-good="${good.id}"]`).click();
-          await page.locator(`[data-pan="${left.has(good.id) ? "left" : "right"}"]`).click();
-        }
-        break;
-      }
       case "mosaic":
         for (const id of puzzle.solution) await page.locator(`[data-cell="${id}"]`).click();
         break;
+      case "sudoku":
+      case "skyscrapers": {
+        for (let index = 0; index < puzzle.givens.length; index++) {
+          if (puzzle.givens[index]) continue;
+          await page.locator(`[data-cell="${index}"]`).click();
+          await page.locator(`[data-number="${puzzle.solution[index]}"]`).click();
+        }
+        break;
+      }
+      case "nonogram":
+        for (const cell of puzzle.solution) await page.locator(`.nonogram-board [data-cell="${cell}"]`).click();
+        break;
+      case "packing":
+        for (const [pieceId, placement] of Object.entries(puzzle.solution)) {
+          await page.locator(`[data-piece="${pieceId}"]`).click();
+          for (let turn = 0; turn < placement.rotation; turn++) await page.locator("[data-rotate]").click();
+          await page.locator(`.game-board--packing [data-cell="${placement.row * puzzle.size + placement.col}"]`).click();
+        }
+        break;
+      case "recall":
+        if (!(await page.locator("[data-sequence]").count())) await button("Ver a sequência").click();
+        for (const id of puzzle.sequence) {
+          await page.locator(`.game-board--lanterns [data-lantern="${id}"]`).click();
+        }
+        break;
+      case "scale": {
+        const other = puzzle.goods.find((good) => good.id !== puzzle.oddId).id;
+        await page.locator(`.game-tray [data-good="${puzzle.oddId}"]`).click();
+        await page.locator('[data-pan="left"]').click();
+        await page.locator(`.game-tray [data-good="${other}"]`).click();
+        await page.locator('[data-pan="right"]').click();
+        await page.locator("[data-weigh]").click();
+        await page.locator(`.scale-pan[data-side="left"] [data-good="${puzzle.oddId}"]`).click();
+        await page.locator(`.game-tray [data-good="${puzzle.oddId}"]`).click();
+        await page.locator("[data-accuse]").click();
+        break;
+      }
     }
-    await button("Conferir").click();
-    await page.getByText("Muito bem!", {exact: true}).waitFor();
+    const summary = page.getByText("Muito bem!", { exact: true });
+    if (!(await summary.isVisible().catch(() => false))) {
+      const check = button("Conferir");
+      if (await check.count()) await check.click();
+    }
+    await summary.waitFor();
+    if (shots.after) await page.screenshot({path: shots.after});
     await button("Voltar à Vila").click();
     await page.getByRole("dialog").waitFor({state: "detached"});
   };
@@ -110,7 +122,13 @@ try {
     await launchGame(game);
     await button("Voltar aos minijogos").click();
     await launchGame(game);
-    await solve(game.puzzle);
+    const shots = game.id === "grade-do-campanario"
+      ? {before: out + "minigames-16-grade-antes.png", after: out + "minigames-17-grade-vitoria.png"}
+      : game.id === "oficina-dos-presentes"
+        ? {after: out + "minigames-18-oficina-vitoria.png"}
+        : {};
+    if (shots.before) await page.screenshot({path: shots.before});
+    await solve(game.puzzle, shots);
   }
   const free = await signals();
   const playMission = (id) => id === "play-memory" || id.startsWith("minigame-");

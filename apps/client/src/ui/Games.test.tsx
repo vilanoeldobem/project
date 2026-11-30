@@ -23,6 +23,9 @@ const TITLES = [
   "Lanternas da Praça",
   "Balança da Feira",
   "Mosaico do Coreto",
+  "Grade do Campanário",
+  "Torres do Campanário",
+  "Pintura por Números",
 ];
 
 const PLACES = [
@@ -43,22 +46,22 @@ const PLACES = [
 ];
 
 describe("the minigame catalogue (P09)", () => {
-  it("lists the fifteen real games with their place and action", () => {
+  it("lists the eighteen real games with their place and action", () => {
     const html = renderToStaticMarkup(<Games />);
     expect(html).toContain('aria-label="Minijogos da Vila"');
     expect(html).toContain('data-board="P09"');
-    expect(GAMES).toHaveLength(15);
+    expect(GAMES).toHaveLength(18);
     for (const title of TITLES) expect(html).toContain(title);
     for (const place of PLACES) expect(html).toContain(place);
     expect(html).toContain("Pip");
     expect(html).toContain("Nina");
     expect(html).toContain("Encontre os pares.");
     expect(html).toContain("Primeira vitória vale +25 XP");
-    expect((html.match(/data-game-id="/g) ?? []).length).toBe(15);
-    expect((html.match(/class="game-tile__play"/g) ?? []).length).toBe(15);
+    expect((html.match(/data-game-id="/g) ?? []).length).toBe(18);
+    expect((html.match(/class="game-tile__play"/g) ?? []).length).toBe(18);
     expect(html).toContain('aria-label="Ir para uma categoria de minijogos"');
     expect(html).toContain('class="game-jump"');
-    expect((html.match(/aria-controls="game-group-/g) ?? []).length).toBe(5);
+    expect((html.match(/aria-controls="game-group-/g) ?? []).length).toBe(6);
   });
 
   it("says playing is free and no game has a timer", () => {
@@ -68,7 +71,7 @@ describe("the minigame catalogue (P09)", () => {
     expect(html).toContain("pular depois de três tentativas");
     expect(html).toContain("Jogos concluídos");
     expect(html).toContain("Vitórias no Desafio");
-    for (const category of ["Memória", "Música", "Lógica", "Oficina", "Natureza"]) expect(html).toContain(category);
+    for (const category of ["Memória", "Música", "Lógica", "Oficina", "Natureza", "Enigmas"]) expect(html).toContain(category);
     for (const name of ["Tetris", "Pop It", "Gemini", "Chicken", "Sudoku", "Colorir", "7 Erros"]) expect(html).not.toContain(name);
   });
 });

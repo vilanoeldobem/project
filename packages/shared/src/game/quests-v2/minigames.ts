@@ -14,9 +14,13 @@ import type { Milestone, StoryCatalog } from "./types";
 export type MinigameId =
   | "jogo-da-memoria" | "sino-afinado" | "fio-do-tempo" | "treno-na-neve" | "coro-dos-nomes"
   | "mapa-das-estrelas" | "lago-dos-reflexos" | "ponte-das-pegadas" | "forno-da-memoria" | "jardim-das-estacoes"
-  | "oficina-dos-presentes" | "correio-do-polo" | "lanternas-da-praca" | "balanca-da-feira" | "mosaico-do-coreto";
+  | "oficina-dos-presentes" | "correio-do-polo" | "lanternas-da-praca" | "balanca-da-feira" | "mosaico-do-coreto"
+  | "grade-do-campanario" | "torres-do-campanario" | "pintura-por-numeros";
 
-export type MinigameCategory = "memoria" | "musica" | "logica" | "oficina" | "natureza";
+export type MinigameCategory = "memoria" | "musica" | "logica" | "oficina" | "natureza" | "enigmas";
+
+export type MinigameDifficulty = "calma" | "normal" | "desafio";
+export const MINIGAME_DIFFICULTIES: readonly MinigameDifficulty[] = ["calma", "normal", "desafio"];
 
 export const MINIGAME_CATEGORY_LABEL: Record<MinigameCategory, string> = {
   memoria: "Memória",
@@ -24,6 +28,7 @@ export const MINIGAME_CATEGORY_LABEL: Record<MinigameCategory, string> = {
   logica: "Lógica",
   oficina: "Oficina",
   natureza: "Natureza",
+  enigmas: "Enigmas",
 };
 
 export const MINIGAME_EVENT_IDS = ["win", "win-calma", "win-normal", "win-desafio"] as const;
@@ -50,11 +55,14 @@ export interface Minigame {
   /** The quick mission that grants the first-win XP once. */
   playMissionId: string;
   playXp: number;
+  /** First win on each difficulty after the first win; paid once per game and difficulty. */
+  masteryXp?: Partial<Record<MinigameDifficulty, number>>;
 }
 
 interface GameOptions {
   eventId?: string;
   playXp?: number;
+  masteryXp?: Partial<Record<MinigameDifficulty, number>>;
 }
 
 const game = (
@@ -82,6 +90,7 @@ const game = (
   category,
   playMissionId: id === "jogo-da-memoria" ? "play-memory" : `minigame-${id}`,
   playXp: options.playXp ?? 25,
+  masteryXp: options.masteryXp,
 });
 
 export const MINIGAMES: readonly Minigame[] = [
@@ -175,6 +184,24 @@ export const MINIGAMES: readonly Minigame[] = [
     "Dona Guida completa o mosaico do piso do coreto, telha por telha.",
     "oficina"
   ),
+  game(
+    "grade-do-campanario", "Grade do Campanário", "square-01", "Campanário da Praça",
+    "Mestre Anselmo", "Relojoeiro",
+    "Mestre Anselmo risca as grades do campanário para quem gosta de números.",
+    "enigmas", { playXp: 30, masteryXp: { calma: 10, normal: 15, desafio: 25 } }
+  ),
+  game(
+    "torres-do-campanario", "Torres do Campanário", "square-01", "Campanário da Praça",
+    "Mestre Anselmo", "Relojoeiro",
+    "Do alto do campanário, Mestre Anselmo mostra quantas torres a rua deixa ver.",
+    "enigmas", { playXp: 30, masteryXp: { calma: 10, normal: 15, desafio: 25 } }
+  ),
+  game(
+    "pintura-por-numeros", "Pintura por Números", "shop-01", "Ateliê de Enfeites",
+    "Duende", "Ajudante do Papai Noel",
+    "No ateliê, o duende transforma pistas em desenhos de inverno.",
+    "enigmas", { playXp: 30, masteryXp: { calma: 10, normal: 15, desafio: 25 } }
+  ),
 ];
 
 const BY_ID = new Map(MINIGAMES.map((entry) => [entry.id, entry]));
@@ -198,19 +225,40 @@ export function minigameForInteraction(interaction: { id: string; label?: string
   return label.startsWith("Jogar ") ? BY_TITLE.get(label.slice(6)) : undefined;
 }
 
-/** The 14 play missions for the games that do not reuse the v1 `play-memory`. */
-export const MINIGAME_PLAY_MISSIONS: readonly Mission[] = MINIGAMES
-  .filter((entry) => entry.playMissionId !== "play-memory")
-  .map((entry) => ({
-    id: entry.playMissionId,
-    track: "play",
-    title: `Complete uma partida de ${entry.title}`,
-    target: 1,
-    unit: "partida",
-    xp: entry.playXp,
-  }));
+const MASTERY_LABEL: Record<MinigameDifficulty, string> = { calma: "Calma", normal: "Normal", desafio: "Desafio" };
 
-const PLAY_MISSION_IDS = new Set(MINIGAMES.map((entry) => entry.playMissionId));
+/**
+ * The play missions: one first-win mission per game that does not reuse `play-memory`, then one mastery mission
+ * per new game and difficulty. `MINIGAME_EVENT_IDS` is the only event set; the mastery mission records the same
+ * `win-<difficulty>` event under its own id, so XP is paid once and the existing games never change.
+ */
+export const MINIGAME_PLAY_MISSIONS: readonly Mission[] = [
+  ...MINIGAMES
+    .filter((entry) => entry.playMissionId !== "play-memory")
+    .map((entry): Mission => ({
+      id: entry.playMissionId,
+      track: "play",
+      title: `Complete uma partida de ${entry.title}`,
+      target: 1,
+      unit: "partida",
+      xp: entry.playXp,
+    })),
+  ...MINIGAMES.flatMap((entry): Mission[] =>
+    (Object.entries(entry.masteryXp ?? {}) as [MinigameDifficulty, number][]).map(([difficulty, xp]) => ({
+      id: `minigame-${entry.id}-${difficulty}`,
+      track: "play",
+      title: `Vença ${entry.title} no modo ${MASTERY_LABEL[difficulty]}`,
+      target: 1,
+      unit: "vitória",
+      xp,
+    }))
+  ),
+];
+
+const PLAY_MISSION_IDS = new Set<string>([
+  ...MINIGAMES.map((entry) => entry.playMissionId),
+  ...MINIGAME_PLAY_MISSIONS.map((mission) => mission.id),
+]);
 export const isMinigamePlayMission = (missionId: string): boolean => PLAY_MISSION_IDS.has(missionId);
 
 /** Four mastery milestones; their counters are derived from the progress, never stored by a separate caller. */
@@ -227,13 +275,23 @@ export const MINIGAME_MILESTONES: readonly Milestone[] = [
   },
   {
     id: "minigame-marco-15", book: 0, chainId: "minigames", order: 3,
-    title: "Todos os jogos da Vila", counterKey: "minigame-wins", threshold: 15,
+    title: "Quinze jogos diferentes", counterKey: "minigame-wins", threshold: 15,
     xp: 120, reward: { kind: "cosmetic", cosmeticId: "special-minigame-lights" }, region: null,
   },
   {
     id: "minigame-marco-desafio", book: 0, chainId: "minigames", order: 4,
     title: "Cinco vitórias no Desafio", counterKey: "minigame-challenge-wins", threshold: 5,
     xp: 100, reward: { kind: "cosmetic", cosmeticId: "back-minigame-sash" }, region: null,
+  },
+  {
+    id: "minigame-marco-18", book: 0, chainId: "minigames", order: 5,
+    title: "Os dezoito jogos da Vila", counterKey: "minigame-wins", threshold: 18,
+    xp: 150, reward: null, region: null,
+  },
+  {
+    id: "minigame-marco-desafio-10", book: 0, chainId: "minigames", order: 6,
+    title: "Dez jogos vencidos no Desafio", counterKey: "minigame-challenge-wins", threshold: 10,
+    xp: 100, reward: null, region: null,
   },
 ];
 

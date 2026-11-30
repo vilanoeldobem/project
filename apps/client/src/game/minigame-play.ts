@@ -30,14 +30,21 @@ export const saveGameDifficulty = (difficulty: Difficulty): void => {
   }
 };
 
-/** The two events of one win: the first-win event and the difficulty mastery event. */
+/** The events of one win: the first-win event, its difficulty event and, for the new games, the mastery mission. */
 export const playEvents = (gameId: MinigameId, difficulty: Difficulty): { missionId: string; eventId: MinigameEventId }[] => {
   const game = gameById(gameId);
   if (!game) return [];
-  return [
+  const events: { missionId: string; eventId: MinigameEventId }[] = [
     { missionId: game.playMissionId, eventId: "win" },
     { missionId: game.playMissionId, eventId: `win-${difficulty}` as MinigameEventId },
   ];
+  if (game.masteryXp?.[difficulty] !== undefined) {
+    events.push({
+      missionId: `minigame-${game.id}-${difficulty}`,
+      eventId: `win-${difficulty}` as MinigameEventId,
+    });
+  }
+  return events;
 };
 
 /**

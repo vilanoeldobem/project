@@ -245,6 +245,68 @@ const MOSAIC = (
   </g>
 );
 
+const GRADE = (
+  <g transform="translate(160 66)">
+    <rect x="-58" y="-42" width="116" height="84" rx="9" fill={C.cream} stroke={C.pine} strokeWidth="3" />
+    {[-19.3, 19.3].map((x) => (
+      <path key={`v${x}`} d={`M${x} -42v84`} stroke={C.pine} strokeWidth="2" opacity=".5" />
+    ))}
+    {[-14, 14].map((y) => (
+      <path key={`h${y}`} d={`M-58 ${y}h116`} stroke={C.pine} strokeWidth="2" opacity=".5" />
+    ))}
+    <path d="m-38-25 4 8 9 1-7 6 2 9-8-4-8 4 2-9-7-6 9-1Z" fill={C.gold} />
+    <path d="M4-30h10v6a5 5 0 0 1-10 0Z" fill={C.red} />
+    <path d="M9-36v6" stroke={C.pine} strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M20-6h18M20 8h12M20 22h15" stroke={C.leaf} strokeWidth="3" strokeLinecap="round" />
+    <path d="m-30 8 4 8 9 1-7 6 2 9-8-4-8 4 2-9-7-6 9-1Z" fill={C.gold2} opacity=".8" />
+  </g>
+);
+
+const TOWERS = (
+  <g transform="translate(160 72)">
+    {[-66, -33, 0, 33, 66].map((x, index) => {
+      const height = [34, 50, 64, 46, 30][index];
+      return (
+        <g key={x} transform={`translate(${x} 0)`}>
+          <rect x="-13" y={-height} width="26" height={height} rx="3" fill={index % 2 ? C.cream : C.gold2} stroke={C.pine} strokeWidth="2.5" />
+          <path d={`M-13 ${-height}v${height}`} stroke={C.pine} strokeWidth="2" opacity=".4" />
+          <path d={`M-9 ${-height + 8}h18M-9 ${-height + 16}h18`} stroke={C.pine} strokeWidth="1.5" opacity=".45" />
+        </g>
+      );
+    })}
+    <path d="M-84-14h168" stroke={C.red} strokeWidth="3" strokeLinecap="round" strokeDasharray="6 5" />
+    <path d="m78-20 10 6-10 6" fill="none" stroke={C.red} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+  </g>
+);
+
+const PAINTING = (
+  <g transform="translate(160 66)">
+    <rect x="-58" y="-44" width="116" height="88" rx="9" fill={C.cream} stroke={C.pine} strokeWidth="3" />
+    {[-26.4, -8.8, 8.8, 26.4].map((y) => (
+      <path key={`h${y}`} d={`M-58 ${y}h116`} stroke={C.pine} strokeWidth="1.4" opacity=".35" />
+    ))}
+    {[-34.8, -11.6, 11.6, 34.8].map((x) => (
+      <path key={`v${x}`} d={`M${x} -44v88`} stroke={C.pine} strokeWidth="1.4" opacity=".35" />
+    ))}
+    {[
+      [-34.8, -44], [-11.6, -44], [11.6, -44],
+      [-58, -26.4], [-34.8, -26.4], [-11.6, -26.4], [11.6, -26.4], [34.8, -26.4],
+      [-34.8, -8.8], [-11.6, -8.8], [11.6, -8.8],
+      [-34.8, 8.8],
+    ].map(([x, y]) => (
+      <rect key={`${x},${y}`} x={x} y={y} width="23.2" height="17.6" fill={C.leaf} />
+    ))}
+    <rect x="-11.6" y="-44" width="23.2" height="17.6" fill={C.gold} />
+    <g fill={C.red} fontSize="7" fontWeight="900" textAnchor="middle">
+      <text x="-46" y="38">2</text>
+      <text x="-23" y="38">1</text>
+      <text x="0" y="38">3</text>
+      <text x="23" y="38">1</text>
+      <text x="46" y="38">2</text>
+    </g>
+  </g>
+);
+
 function Motif({ id }: { id: MinigameId }) {
   switch (id) {
     case "jogo-da-memoria": return MEMORY;
@@ -262,6 +324,9 @@ function Motif({ id }: { id: MinigameId }) {
     case "lanternas-da-praca": return LANTERNS;
     case "balanca-da-feira": return SCALE;
     case "mosaico-do-coreto": return MOSAIC;
+    case "grade-do-campanario": return GRADE;
+    case "torres-do-campanario": return TOWERS;
+    case "pintura-por-numeros": return PAINTING;
   }
 }
 

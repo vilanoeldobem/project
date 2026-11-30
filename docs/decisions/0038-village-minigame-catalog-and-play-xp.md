@@ -54,3 +54,10 @@ lançar um jogo a partir de um lugar da Vila e os nove jogos de história eram l
 - O catálogo unido de cosméticos passa a 162 entradas (112 gratuitas e 50 pagas), com os dois itens novos no fim
   dos respectivos slots para preservar os índices da presença.
 - Os marcos dos livros continuam sem contador no cliente; esta decisão só liga os marcos de minijogo.
+
+## Adendo (2026-11-30)
+
+A [IMPL-0039](0039-minigame-depth-and-difficulty-xp.md) acrescenta três jogos de lógica completos e aprofunda a
+Oficina, a Balança e as Lanternas, sem mudar os ids, os títulos ou os valores de XP desta decisão. O catálogo passa a
+dezoito jogos, o manifesto a 516 entradas e 12.585 XP e o teto de nível a 13 sem o catálogo de missões e 19 com ele.
+Os quatro marcos desta decisão continuam com os mesmos ids, limiares, XP e recompensas.

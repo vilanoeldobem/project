@@ -100,17 +100,6 @@ export function TokenGlyph({ art }: { art: TokenArt }) {
           <circle cx="24" cy="24" r="5" fill="currentColor" />
         </svg>
       );
-    case "tile":
-      return (
-        <svg {...props}>
-          <rect x="6" y="6" width="36" height="36" rx="5" fill="none" stroke="currentColor" strokeWidth="2.5" />
-          {art.shape === "star" && <path d="m24 12 3.5 7 8 1-6 5.5 1.5 8-7-4-7 4 1.5-8-6-5.5 8-1Z" fill="currentColor" />}
-          {art.shape === "bell" && <path d="M24 12c5 0 7 4 7 9v5l3 4H14l3-4v-5c0-5 2-9 7-9Zm0 20a2.5 2.5 0 0 0 5 0" fill="currentColor" />}
-          {art.shape === "gift" && <><rect x="12" y="20" width="24" height="16" rx="2" fill="currentColor" /><rect x="22" y="14" width="4" height="24" fill="var(--cream)" /><rect x="12" y="26" width="24" height="3" fill="var(--cream)" /></>}
-          {art.shape === "doll" && <><circle cx="24" cy="16" r="6" fill="currentColor" /><rect x="20" y="22" width="8" height="12" rx="3" fill="currentColor" /><rect x="14" y="24" width="5" height="8" rx="2" fill="currentColor" /><rect x="29" y="24" width="5" height="8" rx="2" fill="currentColor" /></>}
-          {art.shape === "ribbon" && <path d="M12 14h10l4 8 4-8h8l-8 10 8 10h-8l-4-8-4 8H12l8-10Z" fill="currentColor" />}
-        </svg>
-      );
     case "letter":
       return (
         <svg {...props}>
@@ -124,21 +113,6 @@ export function TokenGlyph({ art }: { art: TokenArt }) {
           <path d="m8 22 16-12 16 12" fill="none" stroke="currentColor" strokeWidth="3" />
           <path d="M12 22v16h24V22" fill="none" stroke="currentColor" strokeWidth="3" />
           <rect x="21" y="28" width="6" height="10" fill="currentColor" />
-        </svg>
-      );
-    case "lantern":
-      return (
-        <svg {...props}>
-          <path d="M24 4v6M16 12h16l3 12H13Z" fill="currentColor" opacity="0.85" />
-          <rect x="16" y="26" width="16" height="10" rx="2" fill="currentColor" opacity={0.3 + art.tone * 0.15} />
-          <path d="M20 40h8" stroke="currentColor" strokeWidth="3" />
-        </svg>
-      );
-    case "portion":
-      return (
-        <svg {...props}>
-          <circle cx="24" cy="26" r={8 + Math.min(art.weight, 5) * 1.4} fill="currentColor" opacity="0.7" />
-          <text x="24" y="30" textAnchor="middle" fontSize="11" fill="var(--cream)">{art.weight}</text>
         </svg>
       );
   }

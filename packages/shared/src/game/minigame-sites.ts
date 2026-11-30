@@ -59,4 +59,7 @@ export const MINIGAME_SITES: readonly MinigameSite[] = [
   at("lanternas-da-praca", streetPoint(siteOf("square-02").front, siteOf("square-02").facing, -2.2)),
   at("balanca-da-feira", { x: 18.3, z: 0 }),
   at("mosaico-do-coreto", streetPoint(siteOf("park-02").front, siteOf("park-02").facing, 3.2)),
+  at("grade-do-campanario", streetPoint(siteOf("square-01").front, siteOf("square-01").facing, 5.0)),
+  at("torres-do-campanario", streetPoint(siteOf("square-01").front, siteOf("square-01").facing, 5.9)),
+  at("pintura-por-numeros", streetPoint(shopOf("shop-01").door, shopOf("shop-01").facing, 2.8)),
 ];

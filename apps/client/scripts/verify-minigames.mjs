@@ -1,5 +1,5 @@
 /**
- * verify-minigames.mjs — the fifteen-game catalogue, the village anchors, the first-win XP and the summary,
+ * verify-minigames.mjs — the eighteen-game catalogue, the village anchors, the first-win XP and the summary,
  * in a real Chrome. It needs the client Worker (`pnpm --filter @vila/client dev:worker`, :8799); play XP is
  * guest progress, so no API is required. It skips one game to prove that a skip writes no play event.
  *
@@ -42,23 +42,23 @@ await page.waitForTimeout(800);
 
 const dialog = await openCatalogue();
 const cards = dialog.locator(".game-grid .game-tile");
-if ((await cards.count()) !== 15) errors.push(`catalogue: expected 15 cards, got ${await cards.count()}`);
-if ((await dialog.locator(".game-jump button").count()) !== 5) errors.push("catalogue: the category jump is missing its five groups");
-for (const title of ["Jogo da Memória", "Sino Afinado", "Lanternas da Praça", "Balança da Feira", "Mosaico do Coreto"]) {
+if ((await cards.count()) !== 18) errors.push(`catalogue: expected 18 cards, got ${await cards.count()}`);
+if ((await dialog.locator(".game-jump button").count()) !== 6) errors.push("catalogue: the category jump is missing its six groups");
+for (const title of ["Jogo da Memória", "Sino Afinado", "Lanternas da Praça", "Balança da Feira", "Mosaico do Coreto", "Grade do Campanário", "Torres do Campanário", "Pintura por Números"]) {
   if (!(await dialog.textContent())?.includes(title)) errors.push(`catalogue: missing ${title}`);
 }
-for (const place of ["Oficina de Brinquedos", "Posto do Trenó", "Praça das Luzes", "Feira da Praça"]) {
+for (const place of ["Oficina de Brinquedos", "Posto do Trenó", "Praça das Luzes", "Feira da Praça", "Campanário da Praça", "Ateliê de Enfeites"]) {
   if (!(await dialog.textContent())?.includes(place)) errors.push(`catalogue: missing place ${place}`);
 }
 if (!(await dialog.locator('[data-game-id="lanternas-da-praca"]').count())) errors.push("catalogue: card data-game-id missing");
 await page.screenshot({ path: `${out}minigames-1-catalogo.png` });
-await dialog.locator('.game-jump button[data-category="oficina"]').click();
-if (await page.evaluate(() => document.activeElement?.id) !== "game-group-oficina") errors.push("catalogue: the category jump did not focus its group");
+await dialog.locator('.game-jump button[data-category="enigmas"]').click();
+if (await page.evaluate(() => document.activeElement?.id) !== "game-group-enigmas") errors.push("catalogue: the category jump did not focus the enigmas group");
 await page.evaluate(() => { const body = document.querySelector(".panel__body"); if (body) body.scrollTop = 0; });
 await closePanel();
 
 const sites = await page.evaluate(() => window.__vila.extra.minigameSites());
-if (sites.length !== 15) errors.push(`anchors: expected 15, got ${sites.length}`);
+if (sites.length !== 18) errors.push(`anchors: expected 18, got ${sites.length}`);
 for (const site of sites) {
   await page.evaluate(([x, z]) => window.__vila.extra.teleport(x, z), [site.x, site.z]);
   const settled = await page
@@ -74,7 +74,7 @@ for (const site of sites) {
   if (!label.includes("Jogar")) errors.push(`anchor ${site.gameId}: action is ${JSON.stringify(label)}`);
 }
 
-// First win: repeat the visible lantern sequence and read the summary.
+// First win: repeat the visible lantern sequence and read the summary. The board wins without a "Conferir".
 const catalogue = await openCatalogue();
 await catalogue.locator('[data-game-id="lanternas-da-praca"]').click();
 let game = page.getByRole("dialog", { name: "Lanternas da Praça" });
@@ -82,7 +82,6 @@ await game.waitFor({ timeout: 10000 });
 if (!(await game.locator("[data-sequence]").count())) await game.getByRole("button", { name: "Ver a sequência" }).click();
 let sequence = await game.locator("[data-sequence] [data-lantern]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-lantern")));
 for (const id of sequence) await game.locator(`.game-board--lanterns [data-lantern="${id}"]`).click();
-await game.getByRole("button", { name: "Conferir" }).click();
 await game.getByText("Muito bem!").waitFor({ timeout: 5000 }).catch(() => errors.push("lanterns: no win summary"));
 if (!(await game.textContent())?.includes("+25 XP recebido.")) errors.push("lanterns: the first win did not show +25 XP");
 const first = await page.evaluate(() => window.__vila.progress());
@@ -109,9 +108,9 @@ const lanternLayout = await page.evaluate(() => {
 });
 if (!lanternLayout || lanternLayout.boardBottom > lanternLayout.footTop + 1) errors.push("lanterns: the fixed footer covers the board");
 await page.screenshot({ path: `${out}minigames-11-lanternas.png` });
-await game.getByRole("button", { name: "Apagar" }).click();
+await game.getByRole("button", { name: "Apagar última" }).click();
+await game.getByRole("button", { name: "Apagar última" }).click();
 for (const id of sequence) await game.locator(`.game-board--lanterns [data-lantern="${id}"]`).click();
-await game.getByRole("button", { name: "Conferir" }).click();
 await game.getByText("A primeira vitória já está registrada.").waitFor({ timeout: 5000 }).catch(() => errors.push("lanterns: no already-received summary"));
 const second = await page.evaluate(() => window.__vila.progress());
 if (second.xp !== xpBefore) errors.push(`lanterns: second win changed XP ${xpBefore} → ${second.xp}`);
@@ -119,15 +118,15 @@ await game.getByRole("button", { name: "Voltar à Vila" }).click();
 
 // A skip writes no play event.
 const skipCatalogue = await openCatalogue();
-await skipCatalogue.locator('[data-game-id="oficina-dos-presentes"]').click();
-const skipped = page.getByRole("dialog", { name: "Oficina dos Presentes" });
+await skipCatalogue.locator('[data-game-id="grade-do-campanario"]').click();
+const skipped = page.getByRole("dialog", { name: "Grade do Campanário" });
 await skipped.waitFor({ timeout: 10000 });
 for (let i = 0; i < 3; i++) await skipped.getByRole("button", { name: "Conferir" }).click();
 await page.screenshot({ path: `${out}minigames-3-pulo.png` });
 await skipped.getByRole("button", { name: "Pular minijogo" }).click();
 await page.waitForTimeout(300);
 const afterSkip = await page.evaluate(() => window.__vila.progress());
-if (afterSkip.completed["minigame-oficina-dos-presentes"]) errors.push("skip: a skipped game completed its play mission");
+if (afterSkip.completed["minigame-grade-do-campanario"]) errors.push("skip: a skipped game completed its play mission");
 
 // The illustrated boards, each with a real control in use rather than a decorative screenshot. Reduced motion
 // also makes the software-rendered browser show the settled flip at once instead of a half-drawn transition.
@@ -143,23 +142,24 @@ await page.waitForTimeout(380);
 await page.screenshot({ path: `${out}minigames-6-memoria.png` });
 await memory.getByRole("button", { name: "Fechar" }).click();
 
-const craftCatalogue = await openCatalogue();
-await craftCatalogue.locator('[data-game-id="oficina-dos-presentes"]').click();
-const craft = page.getByRole("dialog", { name: "Oficina dos Presentes" });
-await craft.waitFor({ timeout: 10000 });
-await craft.locator("[data-tile]").first().click();
+const packingCatalogue = await openCatalogue();
+await packingCatalogue.locator('[data-game-id="oficina-dos-presentes"]').click();
+const packing = page.getByRole("dialog", { name: "Oficina dos Presentes" });
+await packing.waitFor({ timeout: 10000 });
+await packing.locator("[data-piece]").first().click();
 await page.waitForTimeout(260);
 await page.screenshot({ path: `${out}minigames-7-oficina.png` });
-await craft.getByRole("button", { name: "Fechar" }).click();
+await packing.getByRole("button", { name: "Fechar" }).click();
 
-const balanceCatalogue = await openCatalogue();
-await balanceCatalogue.locator('[data-game-id="balanca-da-feira"]').click();
-const balance = page.getByRole("dialog", { name: "Balança da Feira" });
-await balance.waitFor({ timeout: 10000 });
-await balance.locator("[data-good]").first().click();
+const scaleCatalogue = await openCatalogue();
+await scaleCatalogue.locator('[data-game-id="balanca-da-feira"]').click();
+const scale = page.getByRole("dialog", { name: "Balança da Feira" });
+await scale.waitFor({ timeout: 10000 });
+await scale.locator('.game-tray [data-good]').first().click();
+await scale.locator('[data-pan="left"]').click();
 await page.waitForTimeout(260);
 await page.screenshot({ path: `${out}minigames-8-balanca.png` });
-await balance.getByRole("button", { name: "Fechar" }).click();
+await scale.getByRole("button", { name: "Fechar" }).click();
 
 const mosaicCatalogue = await openCatalogue();
 await mosaicCatalogue.locator('[data-game-id="mosaico-do-coreto"]').click();
@@ -169,6 +169,33 @@ await mosaic.locator(".mosaic-tile:not([disabled])").first().click();
 await page.waitForTimeout(260);
 await page.screenshot({ path: `${out}minigames-9-mosaico.png` });
 await mosaic.getByRole("button", { name: "Fechar" }).click();
+
+const gradeCatalogue = await openCatalogue();
+await gradeCatalogue.locator('[data-game-id="grade-do-campanario"]').click();
+const grade = page.getByRole("dialog", { name: "Grade do Campanário" });
+await grade.waitFor({ timeout: 10000 });
+await grade.locator("[data-cell]").first().focus();
+await page.waitForTimeout(160);
+await page.screenshot({ path: `${out}minigames-12-grade-foco.png` });
+await grade.getByRole("button", { name: "Fechar" }).click();
+
+const paintCatalogue = await openCatalogue();
+await paintCatalogue.locator('[data-game-id="pintura-por-numeros"]').click();
+const paint = page.getByRole("dialog", { name: "Pintura por Números" });
+await paint.waitFor({ timeout: 10000 });
+await paint.getByRole("button", { name: "Pintar" }).click();
+await page.waitForTimeout(160);
+await page.screenshot({ path: `${out}minigames-13-pintura.png` });
+await paint.getByRole("button", { name: "Fechar" }).click();
+
+const reducedCatalogue = await openCatalogue();
+await reducedCatalogue.locator('[data-game-id="lanternas-da-praca"]').click();
+const reduced = page.getByRole("dialog", { name: "Lanternas da Praça" });
+await reduced.waitFor({ timeout: 10000 });
+await reduced.getByRole("button", { name: "Ver a sequência" }).click();
+await page.waitForTimeout(260);
+await page.screenshot({ path: `${out}minigames-14-lanternas-reduzido.png` });
+await reduced.getByRole("button", { name: "Fechar" }).click();
 
 // Phone: one column, bottom sheet, no sideways scroll in the catalogue or in a game. Close the desktop page
 // first so the software renderer has one canvas at a time.
@@ -182,7 +209,7 @@ await arrive(mobile, errors, "mobile");
 await mobile.getByRole("button", { name: "Jogar", exact: true }).first().click();
 const mobileCatalogue = mobile.getByRole("dialog", { name: "Minijogos da Vila" });
 await mobileCatalogue.waitFor({ timeout: 10000 });
-if ((await mobileCatalogue.locator(".game-tile").count()) !== 15) errors.push("mobile catalogue: expected 15 tiles");
+if ((await mobileCatalogue.locator(".game-tile").count()) !== 18) errors.push("mobile catalogue: expected 18 tiles");
 if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile catalogue: the page scrolls sideways");
 await mobile.screenshot({ path: `${out}minigames-4-catalogo-mobile.png` });
 await mobileCatalogue.locator('[data-game-id="lanternas-da-praca"]').click();
@@ -201,19 +228,27 @@ if (!boardLayout || boardLayout.boardBottom > boardLayout.footTop + 1) errors.pu
 await mobile.screenshot({ path: `${out}minigames-5-jogo-mobile.png` });
 await mobileGame.getByRole("button", { name: "Fechar" }).click();
 await mobile.getByRole("button", { name: "Jogar", exact: true }).first().click();
-const mobileCraftCatalogue = mobile.getByRole("dialog", { name: "Minijogos da Vila" });
-await mobileCraftCatalogue.waitFor({ timeout: 10000 });
-await mobileCraftCatalogue.locator('[data-game-id="oficina-dos-presentes"]').click();
-const mobileCraft = mobile.getByRole("dialog", { name: "Oficina dos Presentes" });
-await mobileCraft.waitFor({ timeout: 10000 });
-if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile craft: the page scrolls sideways");
-await mobileCraft.locator(".game-board--craft").evaluate((el) => el.scrollIntoView({ block: "center" }));
-await mobile.waitForTimeout(120);
-await mobile.screenshot({ path: `${out}minigames-10-oficina-mobile.png` });
+const mobilePaintCatalogue = mobile.getByRole("dialog", { name: "Minijogos da Vila" });
+await mobilePaintCatalogue.waitFor({ timeout: 10000 });
+await mobilePaintCatalogue.locator('[data-game-id="pintura-por-numeros"]').click();
+const mobilePaint = mobile.getByRole("dialog", { name: "Pintura por Números" });
+await mobilePaint.waitFor({ timeout: 10000 });
+await mobilePaint.getByRole("button", { name: "Desafio", exact: true }).click();
+await mobilePaint.locator(".nonogram-scene").evaluate((el) => el.scrollIntoView({ block: "center" }));
+await mobile.waitForTimeout(140);
+if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile nonogram: the page scrolls sideways");
+const paintLayout = await mobile.evaluate(() => {
+  const board = document.querySelector(".nonogram-board");
+  const foot = document.querySelector(".panel__foot");
+  if (!board || !foot) return null;
+  return { boardBottom: board.getBoundingClientRect().bottom, footTop: foot.getBoundingClientRect().top };
+});
+if (!paintLayout || paintLayout.boardBottom > paintLayout.footTop + 1) errors.push("mobile nonogram: the fixed footer covers the board");
+await mobile.screenshot({ path: `${out}minigames-10-pintura-mobile.png` });
 
 await browser.close();
 if (errors.length) {
   for (const error of errors) console.error(`error: ${error}`);
   process.exit(1);
 }
-console.log("minijogos: 15 jogos, 15 âncoras, primeira vitória +25 XP, resumo repetido e pulo sem XP — ok");
+console.log("minijogos: 18 jogos, 18 âncoras, primeira vitória +25 XP, resumo repetido, pulo sem XP e tabuleiros novos — ok");

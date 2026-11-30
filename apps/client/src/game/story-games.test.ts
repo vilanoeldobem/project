@@ -8,11 +8,7 @@ import { EMPTY_PROGRESS, type Progress } from "@vila/shared/game/progress";
 
 import {
   STORY_GAMES,
-  balanceCorrect,
-  balanceScore,
   canSkip,
-  craftCorrect,
-  craftScore,
   deduceCorrect,
   deduceScore,
   matchCorrect,
@@ -25,14 +21,16 @@ import {
   recallScore,
   storyGame,
   storyInteractionFor,
-  type BalancePuzzle,
-  type BalanceSide,
   type Difficulty,
   type MatchPuzzle,
   type OrderPuzzle,
   type Puzzle,
   type StoryGameId,
 } from "./story-games";
+import { gridComplete, latinSolutions, latinValid, skylineClues } from "./puzzles/latin";
+import { nonogramSolutions, nonogramSolved } from "./puzzles/nonogram";
+import { packingSolved } from "./puzzles/packing";
+import { scaleOutcome, scaleSolved } from "./puzzles/scale";
 
 const SEEDS = Array.from({ length: 12 }, (_, i) => `seed-${i}`);
 const DIFFICULTIES: readonly Difficulty[] = ["calma", "normal", "desafio"];
@@ -48,11 +46,14 @@ const EXPECTED_KIND: Record<StoryGameId, Puzzle["kind"]> = {
   "ponte-das-pegadas": "order",
   "forno-da-memoria": "order",
   "jardim-das-estacoes": "match",
-  "oficina-dos-presentes": "craft",
+  "oficina-dos-presentes": "packing",
   "correio-do-polo": "deduce",
   "lanternas-da-praca": "recall",
-  "balanca-da-feira": "balance",
+  "balanca-da-feira": "scale",
   "mosaico-do-coreto": "mosaic",
+  "grade-do-campanario": "sudoku",
+  "torres-do-campanario": "skyscrapers",
+  "pintura-por-numeros": "nonogram",
 };
 
 const fingerprint = (puzzle: Puzzle): string => JSON.stringify(puzzle);
@@ -72,25 +73,11 @@ const swappedMatch = (puzzle: MatchPuzzle): Record<string, string> => {
   return pairs;
 };
 
-const balanceSides = (puzzle: BalancePuzzle): Record<string, BalanceSide> => {
-  const count = puzzle.goods.length;
-  for (let mask = 0; mask < 2 ** count; mask++) {
-    let left = 0, right = 0;
-    const sides: Record<string, BalanceSide> = {};
-    for (let i = 0; i < count; i++) {
-      const side: BalanceSide = mask & (1 << i) ? "right" : "left";
-      sides[puzzle.goods[i].id] = side;
-      if (side === "left") left += puzzle.goods[i].weight;
-      else right += puzzle.goods[i].weight;
-    }
-    if (left === right) return sides;
-  }
-  throw new Error("balance puzzle without a split");
-};
+
 
 describe("story games", () => {
-  it("has the fourteen games in the canon order with the shared titles", () => {
-    expect(STORY_GAMES).toHaveLength(14);
+  it("has the seventeen games in the canon order with the shared titles", () => {
+    expect(STORY_GAMES).toHaveLength(17);
     expect(STORY_GAMES.map((game) => game.id)).toEqual([
       "sino-afinado",
       "fio-do-tempo",
@@ -106,6 +93,9 @@ describe("story games", () => {
       "lanternas-da-praca",
       "balanca-da-feira",
       "mosaico-do-coreto",
+      "grade-do-campanario",
+      "torres-do-campanario",
+      "pintura-por-numeros",
     ]);
     for (const game of STORY_GAMES) expect(game.title, game.id).toBe(TITLES.get(game.id));
     expect(storyGame("sino-afinado")).toBe(STORY_GAMES[0]);
@@ -133,17 +123,10 @@ describe("story games", () => {
         expect(matchCorrect(puzzle, swappedMatch(puzzle))).toBe(false);
         expect(new Set(puzzle.left.map((token) => token.id)).size).toBe(puzzle.left.length);
         expect(new Set(puzzle.right.map((token) => token.id)).size).toBe(puzzle.right.length);
-      } else if (puzzle.kind === "craft") {
-        const placements: Record<string, string> = {};
-        for (const slot of puzzle.slots) {
-          const tile = puzzle.tiles.find((entry) => entry.art?.kind === "tile" && entry.art.shape === slot.solution && !Object.values(placements).includes(entry.id));
-          expect(tile, slot.id).toBeDefined();
-          placements[slot.id] = tile!.id;
-        }
-        expect(craftCorrect(puzzle, placements)).toBe(true);
-        expect(craftScore(puzzle, placements)).toBe(puzzle.slots.length);
-        expect(craftCorrect(puzzle, {})).toBe(false);
-        expect(craftScore(puzzle, {})).toBe(0);
+      } else if (puzzle.kind === "packing") {
+        expect(puzzle.target.length).toBe(puzzle.pieces.length * 4);
+        expect(puzzle.pieces.every((piece) => piece.cells.length === 4)).toBe(true);
+        expect(packingSolved(puzzle, puzzle.size, puzzle.solution)).toBe(true);
       } else if (puzzle.kind === "deduce") {
         expect(deduceCorrect(puzzle, puzzle.solution)).toBe(true);
         expect(deduceScore(puzzle, puzzle.solution)).toBe(puzzle.letters.length);
@@ -155,13 +138,35 @@ describe("story games", () => {
       } else if (puzzle.kind === "recall") {
         expect(recallCorrect(puzzle, puzzle.sequence)).toBe(true);
         expect(recallScore(puzzle, puzzle.sequence)).toBe(puzzle.sequence.length);
-        expect(recallCorrect(puzzle, [...puzzle.sequence].reverse())).toBe(false);
-        expect(new Set(puzzle.sequence).size).toBe(puzzle.sequence.length);
-      } else if (puzzle.kind === "balance") {
-        const sides = balanceSides(puzzle);
-        expect(balanceCorrect(puzzle, sides)).toBe(true);
-        expect(balanceScore(puzzle, sides)).toBe(puzzle.goods.length);
-        expect(balanceCorrect(puzzle, Object.fromEntries(puzzle.goods.map((good) => [good.id, "left" as const])))).toBe(false);
+        expect(recallCorrect(puzzle, puzzle.sequence.slice(0, -1))).toBe(false);
+        expect(puzzle.sequence.length).toBe(difficulty === "calma" ? 4 : difficulty === "normal" ? 6 : 8);
+        expect(puzzle.lanterns.length).toBe(difficulty === "calma" ? 3 : difficulty === "normal" ? 5 : 9);
+        expect(puzzle.sequence.every((id) => puzzle.lanterns.some((lantern) => lantern.id === id))).toBe(true);
+      } else if (puzzle.kind === "scale") {
+        const odd = puzzle.oddId;
+        const other = puzzle.goods.find((good) => good.id !== odd)!.id;
+        expect(scaleOutcome(puzzle, [odd], [other])).toBe("left");
+        expect(scaleOutcome(puzzle, [other], [odd])).toBe("right");
+        expect(scaleOutcome(puzzle, [odd], [odd])).toBeNull();
+        expect(scaleSolved(puzzle, odd, 0)).toBe(false);
+        expect(scaleSolved(puzzle, odd, 1)).toBe(true);
+        expect(scaleSolved(puzzle, other, 1)).toBe(false);
+      } else if (puzzle.kind === "sudoku") {
+        expect(gridComplete(puzzle.solution)).toBe(true);
+        const rules = { size: puzzle.size, boxRows: puzzle.boxRows, boxCols: puzzle.boxCols };
+        expect(latinValid(rules, puzzle.solution)).toBe(true);
+        expect(latinSolutions(rules, puzzle.givens, null, 2)).toHaveLength(1);
+        expect(puzzle.givens.every((value, index) => value === 0 || value === puzzle.solution[index])).toBe(true);
+        expect(puzzle.givens.some((value) => value === 0)).toBe(true);
+      } else if (puzzle.kind === "skyscrapers") {
+        const rules = { size: puzzle.size, boxRows: 1, boxCols: 1 };
+        expect(latinValid(rules, puzzle.solution)).toBe(true);
+        expect(skylineClues(puzzle.solution, puzzle.size)).toEqual(puzzle.clues);
+        expect(latinSolutions(rules, puzzle.givens, puzzle.clues, 2)).toHaveLength(1);
+      } else if (puzzle.kind === "nonogram") {
+        expect(puzzle.solution.length).toBeGreaterThan(0);
+        expect(nonogramSolved(puzzle, new Set(puzzle.solution))).toBe(true);
+        expect(nonogramSolutions(puzzle.size, puzzle.rows, puzzle.cols, 2)).toHaveLength(1);
       } else {
         expect(mosaicCorrect(puzzle, puzzle.solution)).toBe(true);
         expect(mosaicScore(puzzle, puzzle.solution)).toBe(puzzle.solution.length);

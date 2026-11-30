@@ -5,17 +5,19 @@
  * canonical order/pairs for the game and difficulty. The memory game stays in `ui/MemoryGame.tsx` and is the
  * fifteenth game.
  */
-import type { MinigameId } from "@vila/shared/game/quests-v2/minigames";
+import type { MinigameDifficulty, MinigameId } from "@vila/shared/game/quests-v2/minigames";
 import { questStateIn } from "@vila/shared/game/quests-v2/catalog";
 import type { Progress } from "@vila/shared/game/progress";
 import type { StoryCatalog, StoryInteraction } from "@vila/shared/game/quests-v2/types";
 import { STORY_WORLD } from "@vila/shared/game/quests-v2/world";
 import { Rng } from "../scene/gen/rng";
+import { generateSkyscrapers, generateSudoku } from "./puzzles/latin";
+import { generateNonogram } from "./puzzles/nonogram";
+import { generatePacking, type PackingGenerated } from "./puzzles/packing";
+import { generateScale, type ScalePuzzle } from "./puzzles/scale";
 
 export type StoryGameId = Exclude<MinigameId, "jogo-da-memoria">;
-export type Difficulty = "calma" | "normal" | "desafio";
-
-export type TileShape = "star" | "bell" | "gift" | "doll" | "ribbon";
+export type Difficulty = MinigameDifficulty;
 
 export type TokenArt =
   | { kind: "bell"; steps: number }
@@ -28,11 +30,8 @@ export type TokenArt =
   | { kind: "footprint"; size: 1 | 2 | 3 }
   | { kind: "oven"; step: number }
   | { kind: "flower"; season?: 1 | 2 | 3 | 4 }
-  | { kind: "tile"; shape: TileShape }
   | { kind: "letter" }
-  | { kind: "house" }
-  | { kind: "lantern"; tone: number }
-  | { kind: "portion"; weight: number };
+  | { kind: "house" };
 
 export interface Token {
   id: string;
@@ -57,13 +56,11 @@ export interface MatchPuzzle {
   solution: Record<string, string>;
 }
 
-export interface CraftPuzzle {
-  kind: "craft";
+export interface PackingPuzzle extends PackingGenerated {
+  kind: "packing";
   rule: string;
   hint: string;
-  columns: 3 | 4;
-  slots: { id: string; col: number; row: number; solution: TileShape }[];
-  tiles: Token[];
+  size: 4 | 5 | 6;
 }
 
 export interface DeducePuzzle {
@@ -76,23 +73,19 @@ export interface DeducePuzzle {
   solution: Record<string, string>;
 }
 
+export interface LanternToken {
+  id: string;
+  label: string;
+  tone: 1 | 2 | 3;
+}
+
 export interface RecallPuzzle {
   kind: "recall";
   rule: string;
   hint: string;
-  lanterns: Token[];
+  lanterns: LanternToken[];
   sequence: string[];
 }
-
-export interface BalancePuzzle {
-  kind: "balance";
-  rule: string;
-  hint: string;
-  goods: { id: string; label: string; weight: number; art?: TokenArt }[];
-  target: number;
-}
-
-export type BalanceSide = "left" | "right";
 
 export interface MosaicPuzzle {
   kind: "mosaic";
@@ -104,12 +97,54 @@ export interface MosaicPuzzle {
   solution: string[];
 }
 
-export type Puzzle = OrderPuzzle | MatchPuzzle | CraftPuzzle | DeducePuzzle | RecallPuzzle | BalancePuzzle | MosaicPuzzle;
+export interface SudokuPuzzle {
+  kind: "sudoku";
+  rule: string;
+  hint: string;
+  size: 4 | 6 | 9;
+  boxRows: 2 | 3;
+  boxCols: 2 | 3;
+  /** Row-major, 0 = empty. */
+  givens: number[];
+  solution: number[];
+}
+
+export interface SkyscrapersPuzzle {
+  kind: "skyscrapers";
+  rule: string;
+  hint: string;
+  size: 4 | 5 | 6;
+  givens: number[];
+  solution: number[];
+  clues: { north: number[]; south: number[]; east: number[]; west: number[] };
+}
+
+export interface NonogramPuzzle {
+  kind: "nonogram";
+  rule: string;
+  hint: string;
+  size: 5 | 10 | 15;
+  rows: number[][];
+  cols: number[][];
+  solution: number[];
+  motif: string;
+}
+
+export type Puzzle =
+  | OrderPuzzle
+  | MatchPuzzle
+  | PackingPuzzle
+  | DeducePuzzle
+  | RecallPuzzle
+  | ScalePuzzle
+  | MosaicPuzzle
+  | SudokuPuzzle
+  | SkyscrapersPuzzle
+  | NonogramPuzzle;
 
 export interface StoryGameDefinition {
   id: StoryGameId;
   title: string;
-  icon: string;
   summary: string;
   instruction: string;
   build: (difficulty: Difficulty, seed: string) => Puzzle;
@@ -134,11 +169,11 @@ interface MatchData {
   tiers: Record<Difficulty, readonly MatchPair[]>;
 }
 
-interface CraftData {
-  kind: "craft";
+interface PackingData {
+  kind: "packing";
   rule: string;
   hint: string;
-  tiers: Record<Difficulty, { columns: 3 | 4; slots: number }>;
+  sizes: Record<Difficulty, 4 | 5 | 6>;
 }
 
 interface DeducePair {
@@ -157,14 +192,15 @@ interface RecallData {
   kind: "recall";
   rule: string;
   hint: string;
-  tiers: Record<Difficulty, number>;
+  tiers: Record<Difficulty, { lanterns: number; steps: number }>;
 }
 
-interface BalanceData {
-  kind: "balance";
+interface ScaleData {
+  kind: "scale";
   rule: string;
   hint: string;
-  tiers: Record<Difficulty, readonly { label: string; weight: number }[]>;
+  counts: Record<Difficulty, 6 | 9 | 12>;
+  weighings: Record<Difficulty, 2 | 3>;
 }
 
 interface MosaicData {
@@ -174,7 +210,38 @@ interface MosaicData {
   tiers: Record<Difficulty, { size: 3 | 4 | 5; lit: number }>;
 }
 
-type GameData = OrderData | MatchData | CraftData | DeduceData | RecallData | BalanceData | MosaicData;
+interface SudokuData {
+  kind: "sudoku";
+  rule: string;
+  hint: string;
+  sizes: Record<Difficulty, 4 | 6 | 9>;
+}
+
+interface SkyscrapersData {
+  kind: "skyscrapers";
+  rule: string;
+  hint: string;
+  sizes: Record<Difficulty, 4 | 5 | 6>;
+}
+
+interface NonogramData {
+  kind: "nonogram";
+  rule: string;
+  hint: string;
+  sizes: Record<Difficulty, 5 | 10 | 15>;
+}
+
+type GameData =
+  | OrderData
+  | MatchData
+  | PackingData
+  | DeduceData
+  | RecallData
+  | ScaleData
+  | MosaicData
+  | SudokuData
+  | SkyscrapersData
+  | NonogramData;
 
 const t = (id: string, label: string): Token => ({ id, label });
 const pair = (left: Token, right: Token): MatchPair => ({ left, right });
@@ -184,100 +251,104 @@ const META: Record<StoryGameId, Omit<StoryGameDefinition, "build">> = {
   "sino-afinado": {
     id: "sino-afinado",
     title: "Sino Afinado",
-    icon: "🔔",
     summary: "Ajuste cada sino à nota que a canção pede.",
     instruction: "Toque cada sino e escolha a nota certa no campanário.",
   },
   "fio-do-tempo": {
     id: "fio-do-tempo",
     title: "Fio do Tempo",
-    icon: "🧵",
     summary: "Ordene os fios do mais antigo ao mais novo.",
     instruction: "Coloque os fios do tempo na ordem, do mais antigo ao mais novo.",
   },
   "treno-na-neve": {
     id: "treno-na-neve",
     title: "Trenó na Neve",
-    icon: "🛷",
     summary: "Marque o caminho do trenó pela neve.",
     instruction: "Escolha o caminho do trenó, do alto da colina até a estação.",
   },
   "coro-dos-nomes": {
     id: "coro-dos-nomes",
     title: "Coro dos Nomes",
-    icon: "🎶",
     summary: "Junte as vozes na ordem da canção.",
     instruction: "Coloque as vozes na ordem da canção, da primeira à última.",
   },
   "mapa-das-estrelas": {
     id: "mapa-das-estrelas",
     title: "Mapa das Estrelas",
-    icon: "✨",
     summary: "Ligue cada estrela à sua constelação.",
     instruction: "Ligue cada estrela à constelação certa no mapa.",
   },
   "lago-dos-reflexos": {
     id: "lago-dos-reflexos",
     title: "Lago dos Reflexos",
-    icon: "🌊",
     summary: "Encontre o reflexo de cada coisa no lago.",
     instruction: "Encontre o reflexo de cada coisa no lago.",
   },
   "ponte-das-pegadas": {
     id: "ponte-das-pegadas",
     title: "Ponte das Pegadas",
-    icon: "👣",
     summary: "Atravesse a ponte na ordem das pegadas.",
     instruction: "Marque as pegadas na ordem, da menor para a maior.",
   },
   "forno-da-memoria": {
     id: "forno-da-memoria",
     title: "Forno da Memória",
-    icon: "🍞",
     summary: "Siga a receita do forno sem pressa.",
     instruction: "Siga a receita do forno, do primeiro passo ao último.",
   },
   "jardim-das-estacoes": {
     id: "jardim-das-estacoes",
     title: "Jardim das Estações",
-    icon: "🌷",
     summary: "Plante cada flor na estação certa.",
     instruction: "Plante cada flor na estação certa do jardim.",
   },
   "oficina-dos-presentes": {
     id: "oficina-dos-presentes",
     title: "Oficina dos Presentes",
-    icon: "🧩",
-    summary: "Monte cada presente encaixando as peças no lugar.",
-    instruction: "Escolha uma peça e toque no espaço do tabuleiro.",
+    summary: "Gire cada peça e encaixe no contorno do presente.",
+    instruction: "Escolha uma peça, gire e toque no contorno do presente.",
   },
   "correio-do-polo": {
     id: "correio-do-polo",
     title: "Correio do Polo",
-    icon: "✉️",
     summary: "Leve cada carta ao morador certo seguindo as pistas.",
     instruction: "Leia as pistas, escolha uma carta e toque no destinatário.",
   },
   "lanternas-da-praca": {
     id: "lanternas-da-praca",
     title: "Lanternas da Praça",
-    icon: "🏮",
     summary: "Acenda as lanternas na ordem que a praça mostra.",
-    instruction: "Veja a ordem, esconda a sequência e repita no mesmo ritmo.",
+    instruction: "Veja a ordem e repita a sequência no mesmo ritmo.",
   },
   "balanca-da-feira": {
     id: "balanca-da-feira",
     title: "Balança da Feira",
-    icon: "⚖️",
-    summary: "Divida as porções da feira até os dois pratos ficarem iguais.",
-    instruction: "Coloque cada porção no prato esquerdo ou no direito.",
+    summary: "Descubra qual porção da feira pesa mais usando a balança.",
+    instruction: "Coloque as porções nos pratos, pese e aponte a mais pesada.",
   },
   "mosaico-do-coreto": {
     id: "mosaico-do-coreto",
     title: "Mosaico do Coreto",
-    icon: "🔷",
     summary: "Complete a simetria do mosaico do coreto.",
     instruction: "Acenda as telhas que faltam para o desenho ficar simétrico.",
+  },
+  "grade-do-campanario": {
+    id: "grade-do-campanario",
+    title: "Grade do Campanário",
+    summary: "Preencha a grade do campanário sem repetir números.",
+    instruction: "Toque numa célula e escolha um número no teclado do campanário.",
+  },
+  "torres-do-campanario": {
+    id: "torres-do-campanario",
+    title: "Torres do Campanário",
+    summary: "Use as pistas para descobrir a altura de cada torre.",
+    instruction: "Use as pistas das quatro bordas para posicionar as torres.",
+  },
+  "pintura-por-numeros": {
+    id: "pintura-por-numeros",
+    title: "Pintura por Números",
+    summary: "Pinte o desenho escondido atrás das pistas.",
+    instruction: "Alterne entre pintar e marcar vazio; as pistas ficam nas bordas.",
   },
 };
 
@@ -510,14 +581,10 @@ const DATA: Record<StoryGameId, GameData> = {
     },
   },
   "oficina-dos-presentes": {
-    kind: "craft",
-    rule: "Cada espaço mostra a peça que completa o presente.",
-    hint: "Compare o desenho do espaço com as peças da bandeja.",
-    tiers: {
-      calma: { columns: 3, slots: 5 },
-      normal: { columns: 3, slots: 7 },
-      desafio: { columns: 4, slots: 11 },
-    },
+    kind: "packing",
+    rule: "Gire cada peça e encaixe no contorno do presente, sem sobrepor.",
+    hint: "Cada peça só cabe no contorno; gire antes de encaixar.",
+    sizes: { calma: 4, normal: 5, desafio: 6 },
   },
   "correio-do-polo": {
     kind: "deduce",
@@ -567,40 +634,20 @@ const DATA: Record<StoryGameId, GameData> = {
   },
   "lanternas-da-praca": {
     kind: "recall",
-    rule: "Repita a ordem das lanternas.",
-    hint: "Veja a sequência quantas vezes quiser.",
-    tiers: { calma: 3, normal: 4, desafio: 5 },
+    rule: "Repita a sequência de luzes, uma a uma. Um erro acende a lanterna certa e recomeça a rodada.",
+    hint: "Você pode rever a sequência quando quiser.",
+    tiers: {
+      calma: { lanterns: 3, steps: 4 },
+      normal: { lanterns: 5, steps: 6 },
+      desafio: { lanterns: 9, steps: 8 },
+    },
   },
   "balanca-da-feira": {
-    kind: "balance",
-    rule: "Os dois pratos precisam ficar com o mesmo peso.",
-    hint: "Some as porções e divida o total por dois.",
-    tiers: {
-      calma: [
-        { label: "Pão", weight: 2 },
-        { label: "Maçã", weight: 2 },
-        { label: "Queijo", weight: 3 },
-        { label: "Mel", weight: 3 },
-      ],
-      normal: [
-        { label: "Pão", weight: 4 },
-        { label: "Maçã", weight: 4 },
-        { label: "Queijo", weight: 3 },
-        { label: "Mel", weight: 3 },
-        { label: "Nozes", weight: 1 },
-        { label: "Lã", weight: 1 },
-      ],
-      desafio: [
-        { label: "Pão", weight: 5 },
-        { label: "Maçã", weight: 5 },
-        { label: "Queijo", weight: 4 },
-        { label: "Mel", weight: 4 },
-        { label: "Nozes", weight: 3 },
-        { label: "Lã", weight: 3 },
-        { label: "Vela", weight: 2 },
-        { label: "Fita", weight: 2 },
-      ],
-    },
+    kind: "scale",
+    rule: "Uma porção da feira pesa mais. Use a balança para descobrir qual, em poucas pesagens.",
+    hint: "Divida as porções em grupos iguais e compare os grupos.",
+    counts: { calma: 6, normal: 9, desafio: 12 },
+    weighings: { calma: 2, normal: 2, desafio: 3 },
   },
   "mosaico-do-coreto": {
     kind: "mosaic",
@@ -611,6 +658,24 @@ const DATA: Record<StoryGameId, GameData> = {
       normal: { size: 4, lit: 4 },
       desafio: { size: 5, lit: 6 },
     },
+  },
+  "grade-do-campanario": {
+    kind: "sudoku",
+    rule: "Preencha a grade sem repetir número em cada linha, coluna e quadrado.",
+    hint: "Comece pela linha ou coluna com menos espaços vazios.",
+    sizes: { calma: 4, normal: 6, desafio: 9 },
+  },
+  "torres-do-campanario": {
+    kind: "skyscrapers",
+    rule: "Cada linha e coluna tem torres de 1 a N, sem repetir. As pistas dizem quantas torres você vê de cada lado.",
+    hint: "Uma pista 1 esconde a torre mais alta naquela ponta.",
+    sizes: { calma: 4, normal: 5, desafio: 6 },
+  },
+  "pintura-por-numeros": {
+    kind: "nonogram",
+    rule: "Pinte as células que completam as pistas de cada linha e coluna.",
+    hint: "Some as pistas e os espaços obrigatórios antes de pintar.",
+    sizes: { calma: 5, normal: 10, desafio: 15 },
   },
 };
 
@@ -629,6 +694,9 @@ const GAME_IDS: readonly StoryGameId[] = [
   "lanternas-da-praca",
   "balanca-da-feira",
   "mosaico-do-coreto",
+  "grade-do-campanario",
+  "torres-do-campanario",
+  "pintura-por-numeros",
 ];
 
 const shuffle = <T>(rng: Rng, items: readonly T[]): T[] => {
@@ -722,34 +790,9 @@ const buildMatch = (id: StoryGameId, data: MatchData, difficulty: Difficulty, se
   };
 };
 
-interface ShapeDef { shape: TileShape; label: string }
-const TILE_SHAPES: readonly ShapeDef[] = [
-  { shape: "star", label: "Estrela" },
-  { shape: "bell", label: "Sino" },
-  { shape: "gift", label: "Presente" },
-  { shape: "doll", label: "Boneco" },
-  { shape: "ribbon", label: "Fita" },
-];
-
-const buildCraft = (id: StoryGameId, data: CraftData, difficulty: Difficulty, seed: string): CraftPuzzle => {
-  const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
-  const { columns, slots: slotCount } = data.tiers[difficulty];
-  const cells = Array.from({ length: columns * columns }, (_, i) => ({ col: i % columns, row: Math.floor(i / columns) }));
-  const chosen = shuffle(rng, cells).slice(0, slotCount);
-  const slots = chosen.map((cell, index) => ({
-    id: `slot-${cell.col}-${cell.row}`,
-    col: cell.col,
-    row: cell.row,
-    solution: TILE_SHAPES[index % TILE_SHAPES.length].shape,
-  }));
-  const tiles = shuffle(
-    rng,
-    slots.map((slot, index): Token => {
-      const tile = TILE_SHAPES.find((entry) => entry.shape === slot.solution)!;
-      return { id: `tile-${slot.solution}-${index}`, label: tile.label, art: { kind: "tile", shape: slot.solution } };
-    })
-  );
-  return { kind: "craft", rule: data.rule, hint: data.hint, columns, slots, tiles };
+const buildPacking = (id: StoryGameId, data: PackingData, difficulty: Difficulty, seed: string): PackingPuzzle => {
+  const size = data.sizes[difficulty];
+  return { kind: "packing", rule: data.rule, hint: data.hint, size, ...generatePacking(size, `${id}|${difficulty}|${seed}`) };
 };
 
 const buildDeduce = (id: StoryGameId, data: DeduceData, difficulty: Difficulty, seed: string): DeducePuzzle => {
@@ -769,34 +812,23 @@ const buildDeduce = (id: StoryGameId, data: DeduceData, difficulty: Difficulty, 
 
 const buildRecall = (id: StoryGameId, data: RecallData, difficulty: Difficulty, seed: string): RecallPuzzle => {
   const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
-  const lanterns = Array.from({ length: 9 }, (_, index): Token => ({
-    id: `lantern-0${index}`,
+  const tier = data.tiers[difficulty];
+  const lanterns = Array.from({ length: tier.lanterns }, (_, index): LanternToken => ({
+    id: `lantern-${index + 1}`,
     label: `Lanterna ${index + 1}`,
-    art: { kind: "lantern", tone: (index % 3) + 1 },
+    tone: ((index % 3) + 1) as 1 | 2 | 3,
   }));
-  return {
-    kind: "recall",
-    rule: data.rule,
-    hint: data.hint,
-    lanterns,
-    sequence: shuffle(rng, lanterns.map((lantern) => lantern.id)).slice(0, data.tiers[difficulty]),
-  };
+  const sequence = Array.from({ length: tier.steps }, () => rng.pick(lanterns).id);
+  return { kind: "recall", rule: data.rule, hint: data.hint, lanterns, sequence };
 };
 
-const buildBalance = (id: StoryGameId, data: BalanceData, difficulty: Difficulty, seed: string): BalancePuzzle => {
-  const rng = new Rng(`${id}|${difficulty}|${seed}`, "story-game");
-  const goods = data.tiers[difficulty].map((good, index) => ({
-    id: `good-${index}`,
-    label: good.label,
-    weight: good.weight,
-    art: { kind: "portion", weight: good.weight } as const,
-  }));
+const buildScale = (id: StoryGameId, data: ScaleData, difficulty: Difficulty, seed: string): ScalePuzzle => {
   return {
-    kind: "balance",
+    kind: "scale",
     rule: data.rule,
     hint: data.hint,
-    goods: shuffle(rng, goods),
-    target: goods.reduce((sum, good) => sum + good.weight, 0) / 2,
+    weighings: data.weighings[difficulty],
+    ...generateScale(data.counts[difficulty], `${id}|${difficulty}|${seed}`),
   };
 };
 
@@ -813,6 +845,21 @@ const buildMosaic = (id: StoryGameId, data: MosaicData, difficulty: Difficulty, 
   return { kind: "mosaic", rule: data.rule, hint: data.hint, size, tone: rng.int(1, 3) as 1 | 2 | 3, lit, solution };
 };
 
+const buildSudoku = (data: SudokuData, difficulty: Difficulty, seed: string): SudokuPuzzle => {
+  const size = data.sizes[difficulty];
+  return { kind: "sudoku", rule: data.rule, hint: data.hint, size, ...generateSudoku(size, seed) };
+};
+
+const buildSkyscrapers = (data: SkyscrapersData, difficulty: Difficulty, seed: string): SkyscrapersPuzzle => {
+  const size = data.sizes[difficulty];
+  return { kind: "skyscrapers", rule: data.rule, hint: data.hint, size, ...generateSkyscrapers(size, seed) };
+};
+
+const buildNonogram = (data: NonogramData, difficulty: Difficulty, seed: string): NonogramPuzzle => {
+  const size = data.sizes[difficulty];
+  return { kind: "nonogram", rule: data.rule, hint: data.hint, size, ...generateNonogram(size, seed) };
+};
+
 export const STORY_GAMES: readonly StoryGameDefinition[] = GAME_IDS.map((id) => {
   const meta = META[id];
   const data = DATA[id];
@@ -824,16 +871,22 @@ export const STORY_GAMES: readonly StoryGameDefinition[] = GAME_IDS.map((id) => 
           return buildOrder(id, data, difficulty, seed);
         case "match":
           return buildMatch(id, data, difficulty, seed);
-        case "craft":
-          return buildCraft(id, data, difficulty, seed);
+        case "packing":
+          return buildPacking(id, data, difficulty, seed);
         case "deduce":
           return buildDeduce(id, data, difficulty, seed);
         case "recall":
           return buildRecall(id, data, difficulty, seed);
-        case "balance":
-          return buildBalance(id, data, difficulty, seed);
+        case "scale":
+          return buildScale(id, data, difficulty, seed);
         case "mosaic":
           return buildMosaic(id, data, difficulty, seed);
+        case "sudoku":
+          return buildSudoku(data, difficulty, `${id}|${difficulty}|${seed}`);
+        case "skyscrapers":
+          return buildSkyscrapers(data, difficulty, `${id}|${difficulty}|${seed}`);
+        case "nonogram":
+          return buildNonogram(data, difficulty, `${id}|${difficulty}|${seed}`);
       }
     },
   };
@@ -881,18 +934,6 @@ export const matchScore = (puzzle: MatchPuzzle, pairs: Readonly<Record<string, s
   puzzle.left.filter((token) => pairs[token.id] === puzzle.solution[token.id]).length;
 
 
-export const craftCorrect = (puzzle: CraftPuzzle, placements: Readonly<Record<string, string>>): boolean =>
-  puzzle.slots.every((slot) => {
-    const tile = puzzle.tiles.find((entry) => entry.id === placements[slot.id]);
-    return tile?.art?.kind === "tile" && tile.art.shape === slot.solution;
-  });
-
-export const craftScore = (puzzle: CraftPuzzle, placements: Readonly<Record<string, string>>): number =>
-  puzzle.slots.filter((slot) => {
-    const tile = puzzle.tiles.find((entry) => entry.id === placements[slot.id]);
-    return tile?.art?.kind === "tile" && tile.art.shape === slot.solution;
-  }).length;
-
 export const deduceCorrect = (puzzle: DeducePuzzle, pairs: Readonly<Record<string, string>>): boolean =>
   puzzle.letters.every((token) => pairs[token.id] === puzzle.solution[token.id]);
 
@@ -908,20 +949,6 @@ export const recallScore = (puzzle: RecallPuzzle, picks: readonly string[]): num
   for (let i = 0; i < length; i++) if (picks[i] === puzzle.sequence[i]) score++;
   return score;
 };
-
-export const balanceCorrect = (puzzle: BalancePuzzle, sides: Readonly<Record<string, BalanceSide | undefined>>): boolean => {
-  let left = 0, right = 0;
-  for (const good of puzzle.goods) {
-    const side = sides[good.id];
-    if (!side) return false;
-    if (side === "left") left += good.weight;
-    else right += good.weight;
-  }
-  return left === right;
-};
-
-export const balanceScore = (puzzle: BalancePuzzle, sides: Readonly<Record<string, BalanceSide | undefined>>): number =>
-  puzzle.goods.filter((good) => sides[good.id]).length;
 
 export const mosaicCorrect = (puzzle: MosaicPuzzle, chosen: readonly string[]): boolean => {
   const lit = new Set(chosen);

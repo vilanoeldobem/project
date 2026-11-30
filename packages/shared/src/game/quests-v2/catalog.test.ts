@@ -12,7 +12,7 @@ describe("catalog", () => {
     expect(V1_CATALOG.milestones).toEqual([]);
     expect(V1_CATALOG.quickMissions).toHaveLength(4);
     expect(V1_CATALOG.quickMissions).toBe(MISSIONS);
-    expect(STORY_CATALOG.quickMissions).toHaveLength(18);
+    expect(STORY_CATALOG.quickMissions).toHaveLength(30);
     expect(STORY_CATALOG.quickMissions.slice(0, MISSIONS.length)).toEqual(MISSIONS);
   });
 

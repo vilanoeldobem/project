@@ -6,8 +6,8 @@ import { MINIGAME_SITES } from "./minigame-sites";
 
 describe("minigame sites", () => {
   it("has one finite anchor per game at the metadata place", () => {
-    expect(MINIGAME_SITES).toHaveLength(15);
-    expect(new Set(MINIGAME_SITES.map((site) => site.gameId)).size).toBe(15);
+    expect(MINIGAME_SITES).toHaveLength(18);
+    expect(new Set(MINIGAME_SITES.map((site) => site.gameId)).size).toBe(18);
     for (const game of MINIGAMES) {
       const site = MINIGAME_SITES.find((entry) => entry.gameId === game.id);
       expect(site, game.id).toBeDefined();

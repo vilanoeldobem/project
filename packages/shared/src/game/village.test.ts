@@ -536,7 +536,7 @@ describe("village plan in force (IMPL-0024 and IMPL-0031, PROPOSTA)", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     // Every level asked can be reached by playing, with nothing bought: all three already with the always-on
     // missions and minigames, and the quest catalog only raises the ceiling further (the plot panel says so).
-    expect([attainableLevel(false), attainableLevel(true)]).toEqual([9, 14]);
+    expect([attainableLevel(false), attainableLevel(true)]).toEqual([13, 19]);
     expect(premium).toBeLessThanOrEqual(attainableLevel(true));
     expect([premium, standard, economy].map((level) => level <= attainableLevel(false))).toEqual([true, true, true]);
     // The names the UI shows are places, not classes.

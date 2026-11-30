@@ -1,7 +1,7 @@
 # Story v2: runtime e catálogo
 
 > **Status:** PROPOSTA, sempre ligada desde a IMPL-0037; runtime, os dez livros (PRs #79 a #88), o epílogo,
-> o pós-jogo e os quinze minijogos implementados; fatias 13 e 14 fechadas; lacunas de marcos de livro e props de estado em §7.
+> o pós-jogo e os dezoito minijogos implementados; fatias 13 e 14 fechadas; lacunas de marcos de livro e props de estado em §7.
 > **Atualizado em:** 2026-11-30. **Fonte de verdade:** `packages/shared/src/game/quests-v2/`, `packages/shared/src/game/cosmetics-v2.ts`,
 > `apps/api/src/progress.ts`; o epílogo continua em [quests.md](quests.md) e `quests.ts`.
 
@@ -28,25 +28,28 @@ Ids desconhecidos continuam `400 bad_events`. Sem conexão com a API, o progress
 | Epílogo | 18 | 550 |
 | Pós-jogo | 12 | 240 |
 | Rápidas | 4 | 110 |
-| Minijogos, primeira vitória | 14 | 350 |
-| Marcos de minijogo | 4 | 345 |
-| **Total** | **502** | **12.095** |
+| Minijogos, primeira vitória | 17 | 440 |
+| Minijogos, vitória por dificuldade | 9 | 150 |
+| Marcos de minijogo | 6 | 595 |
+| **Total** | **516** | **12.585** |
 
 A primeira vitória do Jogo da Memória continua sendo a missão rápida `play-memory` (40 XP, já contada em Rápidas);
-as outras catorze missões novas pagam 25 XP cada. Sem o PR #63 (`welcome-bough`), o epílogo tem 15 entradas e
-465 XP; o total canônico cai para 12.010. O manifesto mantém os 18 ids do epílogo e o teste detecta o estado real do
-`quests.ts`. O teto de nível é 9 sem o catálogo de missões e 14 com ele (`attainableLevel`).
+as outras dezessete primeiras vitórias pagam 25 XP cada, exceto os três jogos novos (30 XP). As nove vitórias por
+dificuldade dos jogos novos pagam 10 XP na Calma, 15 no Normal e 25 no Desafio, uma vez por jogo e dificuldade.
+Sem o PR #63 (`welcome-bough`), o epílogo tem 15 entradas e
+465 XP; o total canônico cai para 12.500. O manifesto mantém os 18 ids do epílogo e o teste detecta o estado real do
+`quests.ts`. O teto de nível é 13 sem o catálogo de missões e 19 com ele (`attainableLevel`).
 
 ## 3. Arquitetura
 
 | Arquivo | Papel |
 |---|---|
 | `quests-v2/types.ts` | `StoryQuest` (Quest com NPCs e ordem abertos), `Milestone`, `StoryCatalog`, mundo e estados |
-| `quests-v2/manifest.ts` | os 502 ids canônicos, leitura apenas |
+| `quests-v2/manifest.ts` | os 516 ids canônicos, leitura apenas |
 | `quests-v2/engine.ts` | máquina de estados parametrizada; o catálogo v1 é o teste de paridade |
 | `quests-v2/catalog.ts` | agrega livro 00 (pós-jogo), livros 01 a 10, epílogo v1 e missões rápidas |
 | `quests-v2/milestones.ts` | estado derivado do contador, XP uma vez, sem aceite ou entrega |
-| `quests-v2/minigames.ts` | os 15 ids, lugar e anfitrião de cada jogo, as missões de primeira vitória e os quatro marcos de domínio; contrato sem cronômetro, com pular após três tentativas |
+| `quests-v2/minigames.ts` | os 18 ids, lugar e anfitrião de cada jogo, as missões de primeira vitória e de dificuldade e os seis marcos de domínio; contrato sem cronômetro, com pular após três tentativas |
 | `quests-v2/world.ts` | agrega NPCs, spawns, interações e obstáculos dos livros; o mundo v1 fica intacto |
 | `quests-v2/states.ts` | seletores puros de estado de mundo derivados de `Progress` |
 | `cosmetics-v2.ts` | prefixo v1 + 60 cosméticos dos livros + 2 de minijogo; avatar, provador e presença usam o catálogo unido |
@@ -118,7 +121,7 @@ Lacunas conhecidas, registradas pelos livros e ainda sem código:
 
 Cada jogo tem um ponto no chão derivado de um lugar existente, deslocado da frente do lugar para que a ação do
 próprio lugar continue alcançável. O marcador é um anel de luz sem colisor; a ação contextual única do HUD abre o
-jogo. O P09 e o verificador leem a mesma tabela `minigame-sites.ts`. O catálogo mostra uma capa vetorial de cada jogo, o cartão inteiro abre a partida e uma faixa de categorias acompanha a rolagem. Os tabuleiros da memória, das lanternas, da oficina, da balança e do mosaico mostram a própria mecânica em vez de uma lista de botões: cartas que viram, lanternas que acendem na ordem, peças e telhas com prévia, e pratos que recebem a porção escolhida.
+jogo. O P09 e o verificador leem a mesma tabela `minigame-sites.ts`. O catálogo mostra uma capa vetorial de cada jogo, o cartão inteiro abre a partida e uma faixa de categorias acompanha a rolagem. Os tabuleiros da memória, da grade, das torres, da pintura, das lanternas, da oficina, da balança e do mosaico mostram a própria mecânica em vez de uma lista de botões: cartas que viram, números com candidatos e desfazer, pistas de visibilidade, pistas de linha e coluna com pintar/marcar vazio, lanternas que acendem passo a passo, peças que giram e encaixam, pesagens com pratos e telhas com prévia.
 
 | Jogo | Lugar | Anfitrião | Categoria |
 |---|---|---|---|
@@ -137,6 +140,9 @@ jogo. O P09 e o verificador leem a mesma tabela `minigame-sites.ts`. O catálogo
 | Lanternas da Praça | Praça das Luzes | Lia, criança do coro | Música |
 | Balança da Feira | Feira da Praça | Dona Filó, mercadora do mercado oeste | Lógica |
 | Mosaico do Coreto | Coreto do Parque | Dona Guida, contadora de histórias | Oficina |
+| Grade do Campanário | Campanário da Praça | Mestre Anselmo, relojoeiro | Enigmas |
+| Torres do Campanário | Campanário da Praça | Mestre Anselmo, relojoeiro | Enigmas |
+| Pintura por Números | Ateliê de Enfeites | Duende, ajudante do Papai Noel | Enigmas |
 
 ## Ver também
 
