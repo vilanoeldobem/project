@@ -478,7 +478,7 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 .game-pan ul { margin: 6px 0 0; padding-left: 1.1em; }
 .game-answer--rows { display: grid; gap: 6px; }
 .game-answer--rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.game-summary { margin: 12px 0; padding: 14px; border: 2px solid var(--leaf); border-radius: 14px; background: var(--cream-2); }
+.game-summary { margin: 12px 0; padding: 4px 0 4px 14px; border: 0; border-left: 4px solid var(--leaf); border-radius: 0; background: transparent; }
 .game-summary h3 { margin: 0 0 4px; color: var(--pine); }
 .game-summary__reward { font-weight: 900; color: var(--red); }
 
@@ -538,7 +538,7 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 .game-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
 .game-link { justify-self: start; width: auto; text-align: start; align-self: flex-start; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--pine); font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .game-link:hover { color: var(--red); }
-.game-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 0 0 14px; padding: 14px 16px; border: 2px solid var(--leaf); border-radius: 14px; background: var(--cream-2); }
+.game-summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin: 12px 0 14px; padding: 4px 0 4px 14px; border: 0; border-left: 4px solid var(--leaf); border-radius: 0; background: transparent; }
 .game-summary__text { display: grid; gap: 2px; min-width: 0; }
 .game-summary__text h3 { margin: 0; color: var(--pine); font-size: 1.15rem; }
 .game-summary__text p { margin: 0; }
