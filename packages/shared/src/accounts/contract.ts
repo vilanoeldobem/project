@@ -5,7 +5,15 @@
  */
 import { lotById } from "../game/world";
 import type { ApplicationFile } from "./files";
-import type { NgoApplication } from "./validate";
+import type { NgoApplication, NgoPublicProfile } from "./validate";
+
+export interface OwnNgoPublicProfile {
+  ngoId: string;
+  lotId: string;
+  organizationName: string;
+  revision: number;
+  fields: NgoPublicProfile;
+}
 
 /**
  * The two roles (IMPL-0021). The stored values stay `player` and `admin`; people read the labels below. Only an

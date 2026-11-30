@@ -189,10 +189,18 @@ const settingsView = (row: SettingsRow | null, internal: boolean) => ({
   updatedAt: row?.updated_at ?? null,
 });
 
-/** The `ngoPayment` block of a private application answer; null while the donations flag is off. */
+/** Private receiving settings, which can include a preference saved before donations open. */
 export async function readNgoPayment(env: Env, ngoId: string): Promise<NgoPayment | null> {
-  if (env.DONATIONS_ENABLED !== "true" || !env.DB) return null;
-  const row = await readPayment(env, ngoId);
+  if (!env.DB) return null;
+  let row: PaymentRow | null;
+  try {
+    row = await readPayment(env, ngoId);
+  } catch (error) {
+    // Older schemas still support applications without a receiving preference.
+    if (env.DONATIONS_ENABLED !== "true" && error instanceof Error && /no such table: ngo_payment_configs\b/i.test(error.message))
+      return null;
+    throw error;
+  }
   return row
     ? {
         method: row.payment_method,
@@ -633,7 +641,7 @@ export async function createDonation(request: Request, env: Env): Promise<Respon
     if (expected?.recipientName !== target.recipientName || expected.ngoPercentBps !== target.split.ngoPercentBps
       || expected.fixedFeeCents !== target.split.fixedFeeCents) throw new HttpError(409, "donation_terms_changed");
   }
-  // Configuration the provider call needs is checked before the intent exists: a missing key writes nothing.
+  // Configuration the provider call needs is checked before the intent exists.
   assertChargeConfig(env, target.subAccountId);
   // The session can expire, sign out, or be blocked while the destination is resolved. Claim the new
   // intent only if that same session is still valid when the database accepts the write.
@@ -743,12 +751,16 @@ export async function abacateWebhook(request: Request, env: Env): Promise<Respon
     throw new HttpError(400, "bad_json");
   }
   if (!payload || typeof payload !== "object") throw new HttpError(400, "bad_json");
-  const envelope = payload as { id?: unknown; event?: unknown; data?: unknown };
+  const envelope = payload as { id?: unknown; event?: unknown; devMode?: unknown; data?: unknown };
   const eventId = typeof envelope.id === "string" ? envelope.id : "";
   const eventName = typeof envelope.event === "string" ? envelope.event : "";
   if (!eventId || !eventName) throw new HttpError(400, "bad_json");
   const data = envelope.data && typeof envelope.data === "object" && "transparent" in envelope.data ? envelope.data.transparent : null;
   const transparent = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  // V2 sends the mode on the envelope. Older deliveries may only carry it in the charge.
+  const devMode = typeof envelope.devMode === "boolean" ? envelope.devMode : transparent?.devMode;
+  if (typeof devMode === "boolean" && devMode !== (env.ENVIRONMENT !== "production"))
+    return json({ ok: true, applied: false, ignored: true }, { headers: NO_STORE });
   const chargeId = textOrNull(transparent?.id);
   const providerStatus = typeof transparent?.status === "string" ? transparent.status : "";
   const next = webhookStatus(eventName, providerStatus);
@@ -762,7 +774,7 @@ export async function abacateWebhook(request: Request, env: Env): Promise<Respon
           brCodeBase64: null,
           receiptUrl: textOrNull(transparent?.receiptUrl),
           platformFeeCents: centsOrNull(transparent?.platformFee),
-          devMode: transparent?.devMode === true,
+          devMode: devMode === true,
           expiresAt: null,
         }
       : null;

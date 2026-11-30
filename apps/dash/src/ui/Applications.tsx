@@ -269,6 +269,18 @@ export function Review({
         <dd>{a.city}</dd>
         <dt>Confirmação dos recursos</dt>
         <dd>{a.fundsConfirmation}</dd>
+        {!donationsOn && a.paymentMethod && (
+          <>
+            <dt>Meio de recebimento solicitado</dt>
+            <dd>{a.paymentMethod === "external_link" ? "Link próprio da ONG" : "Pix da Vila (AbacatePay)"}</dd>
+            {a.paymentMethod === "external_link" && a.donationUrl && (
+              <>
+                <dt>Link de doação informado</dt>
+                <dd>{a.donationUrl}</dd>
+              </>
+            )}
+          </>
+        )}
         <dt>Resumo</dt>
         <dd>{a.summary}</dd>
         <dt>Sobre</dt>

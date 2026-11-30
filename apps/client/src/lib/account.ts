@@ -10,10 +10,10 @@
  */
 import { create } from "zustand";
 
-import type { Application, ApplicationDetail, FileUploaded, Me, ModerationConfig, ModerationTicket, OwnApplication } from "@vila/shared/accounts/contract";
+import type { Application, ApplicationDetail, FileUploaded, Me, ModerationConfig, ModerationTicket, OwnApplication, OwnNgoPublicProfile } from "@vila/shared/accounts/contract";
 import { ApiError } from "@vila/shared/accounts/errors";
 import type { ApplicationFile, FileKind, FileType } from "@vila/shared/accounts/files";
-import type { NgoApplication } from "@vila/shared/accounts/validate";
+import type { NgoApplication, NgoPublicProfile } from "@vila/shared/accounts/validate";
 import type { Progress } from "@vila/shared/game/progress";
 
 import { nextEvent, reserveLocalGuest, useVila } from "../game/store";
@@ -95,6 +95,11 @@ export const api = {
   application: () => call<Pick<OwnApplication, "application"> & { files?: ApplicationFile[] }>("GET", "/ngo/application"),
   submitApplication: (a: NgoApplication, revision: number) =>
     call<{ application: Application; files?: ApplicationFile[] }>("POST", "/ngo/application", { ...a, accountId: accountId(), revision }),
+  ngoPublicProfile: (signal?: AbortSignal) => call<{ profile: OwnNgoPublicProfile }>("GET", "/ngo/public-profile", undefined, {}, signal),
+  publishNgoProfile: (profile: OwnNgoPublicProfile, fields: NgoPublicProfile, owner: string) =>
+    call<{ profile: OwnNgoPublicProfile }>("POST", "/ngo/public-profile", {
+      ...fields, ngoId: profile.ngoId, revision: profile.revision, accountId: owner,
+    }),
   /**
    * Sends a file of the caller's application (IMPL-0017): the body is the file itself, so the account goes in a
    * header. (The copy is for `fetch`, which takes a view of a plain `ArrayBuffer` only.)

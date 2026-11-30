@@ -81,9 +81,22 @@ UPDATE lots SET ngo_id='${ngo}',state='application_sent' WHERE id='plaza-01';`);
   assert.equal((await req("/ngo/application/files?kind=document", 0, picture, "POST", { "X-Vila-Account": users[0] })).status, 409);
   assert.equal((await req(`/ngo/application/files/${doc.id}`, 0, undefined, "DELETE", { "X-Vila-Account": users[0] })).status, 409);
   await read(await decision("approve", (await app()).revision));
+  const approved = await read(await req(`/ngos/${ngo}`));
+  assert.equal(approved.ngo.profilePending, true);
+  assert.equal(approved.ngo.description, null);
+  assert.ok(!Object.hasOwn(approved.ngo, "city"));
+  assert.ok(approved.ngo.photos.some((p) => p.id === photo.id));
+  assert.ok(!JSON.stringify(approved).includes(doc.id));
+
+  const { profile } = await read(await req("/ngo/public-profile", 0));
+  const publicDescription = "Synthetic public description of the reviewed activities offered by the organisation.";
+  await read(await req("/ngo/public-profile", 0, {
+    ...profile.fields, accountId: users[0], ngoId: ngo, revision: profile.revision, city: "Public city",
+    summary: "Synthetic summary approved by the organisation.", description: publicDescription,
+  }));
   const published = await read(await req(`/ngos/${ngo}`));
-  assert.equal(published.ngo.description, "Synthetic public description");
-  assert.ok(!Object.hasOwn(published.ngo, "city"));
+  assert.equal(published.ngo.description, publicDescription);
+  assert.equal(published.ngo.city, "Public city");
   assert.ok(published.ngo.photos.some((p) => p.id === photo.id));
   assert.ok(!JSON.stringify(published).includes(doc.id));
   for (const path of [`/ngos/${ngo}/logo`, photoPath]) {

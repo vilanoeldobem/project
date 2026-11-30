@@ -95,10 +95,19 @@ const providerUnavailable = (error: unknown): never => {
 const subAccountsUnavailable = (error: unknown): boolean =>
   error instanceof ProviderError && /fun[çc][ãa]o\s+n[ãa]o\s+habilitada|insufficient permissions/i.test(error.detail);
 
+/** AbacatePay selects the environment by key: both modes use the same base URL. */
+function providerApiKey(env: Env): string {
+  const key = env.ABACATEPAY_API_KEY;
+  const prefix = env.ENVIRONMENT === "production" ? "abc_prod_" : "abc_dev_";
+  if (!key || !key.startsWith(prefix) || key.length === prefix.length) {
+    throw new HttpError(503, "payment_provider_unavailable");
+  }
+  return key;
+}
+
 /** One JSON call to the provider, with the API key. Throws `ProviderError` on a refusal or a missing answer. */
 async function callProvider(env: Env, method: "GET" | "POST", path: string, body?: unknown): Promise<Record<string, unknown>> {
-  const apiKey = env.ABACATEPAY_API_KEY;
-  if (!apiKey) throw new ProviderError("missing_api_key");
+  const apiKey = providerApiKey(env);
   const base = (env.ABACATEPAY_BASE_URL ?? "https://api.abacatepay.com/v2").replace(/\/+$/, "");
   let response: Response;
   try {
@@ -194,12 +203,12 @@ export async function createOrGetSubAccount(env: Env, input: { name: string; tax
 }
 
 /**
- * The configuration a charge needs, checked without calling anyone: the API key, and no local sandbox marker in
+ * The configuration a charge needs, checked without calling anyone: a key for this mode and no local sandbox marker in
  * production (it must never route money: refuse instead of silently dropping the split). The donation route checks
  * it before writing its intent (IMPL-0028), so a configuration error leaves nothing behind.
  */
 export function assertChargeConfig(env: Env, subAccountId: string): void {
-  if (!env.ABACATEPAY_API_KEY) throw new HttpError(503, "payment_provider_unavailable");
+  providerApiKey(env);
   if (subAccountId.startsWith("dev_sacc_") && env.ENVIRONMENT === "production") throw new HttpError(409, "subaccounts_unavailable");
 }
 

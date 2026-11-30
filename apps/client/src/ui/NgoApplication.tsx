@@ -11,18 +11,21 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Application, lotNumber, STATUS_LABEL } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 import type { ApplicationFile } from "@vila/shared/accounts/files";
-import { APPLICATION_STEP, formatBrDate, maskBrDate, NGO_TAGS, parseBrDate, type NgoApplication, type NgoTag, validateApplication } from "@vila/shared/accounts/validate";
+import { APPLICATION_STEP, formatBrDate, maskBrDate, NGO_TAGS, parseBrDate, type NgoApplication, validateApplication } from "@vila/shared/accounts/validate";
 import { LOTS } from "@vila/shared/game/world";
 
+import { mapDots } from "../game/map";
 import { useVila } from "../game/store";
 import { api, ApiError, useAccount } from "../lib/account";
 import { fetchLots, type LotInfo } from "../lib/api";
 import { Field } from "./Account";
 import { ApplicationFiles } from "./ApplicationFiles";
+import { VillageMap } from "./MapPanel";
+import { NgoPresentationFields } from "./NgoPresentationFields";
 import { Panel, Status } from "./Panel";
 import { SheetFlow, SheetSection, SheetSteps } from "./sheet";
 
-const STEPS = ["Dados da organização", "Documentos e comprovações", "Apresentação e projetos", "Revisão e envio"] as const;
+const STEPS = ["Dados da organização", "Documentos e comprovações", "Resumo para análise", "Revisão e envio"] as const;
 
 const EMPTY: NgoApplication = {
   name: "",
@@ -138,6 +141,7 @@ export function ApplicationStatusView({
   const canEdit = app.status === "changes_requested" || app.status === "rejected";
   const withdrawn = app.status === "withdrawn";
   const filesOn = useAccount((s) => s.files);
+  const open = useVila((s) => s.open);
   return (
     // A removed file takes its buttons away: the key sends the focus back to the dialog.
     <Panel board="P12" sheet icon="📋" title={app.name} subtitle={STATUS_LABEL[app.status]} contentKey={files.map((f) => f.id).join()}>
@@ -183,6 +187,11 @@ export function ApplicationStatusView({
           Editar e reenviar
         </button>
       )}
+      {app.status === "published" && (
+        <button className="btn btn--primary" onClick={() => open({ kind: "ngo-profile" })}>
+          Gerenciar apresentação da casinha
+        </button>
+      )}
       {filesOn && <ApplicationFiles status={app.status} files={files} onChange={onFiles} onStale={onStale} />}
     </Panel>
   );
@@ -202,13 +211,20 @@ function Wizard({ initial, saved, onDone }: {
   const [error, setError] = useState("");
   const [checkSaved, setCheckSaved] = useState(false);
   const [notice, setNotice] = useState("");
-  const [lots, setLots] = useState<LotInfo[]>([]);
+  const [lots, setLots] = useState<Record<string, LotInfo>>({});
   const filesOn = useAccount((s) => s.files);
-  const donationsOn = useAccount((s) => s.donations);
-  useEffect(() => void fetchLots().then((r) => r && setLots(r.lots)), []);
-  const heldLot = saved?.lotId;
-  const available = useMemo(() => LOTS.filter((l) => l.id === heldLot || lots.find((x) => x.id === l.id)?.state === "available"), [lots, heldLot]);
-  const validate = () => validateApplication(form, new Date(), donationsOn);
+  const refreshLots = useCallback(async () => {
+    const result = await fetchLots("no-store");
+    if (result) setLots(Object.fromEntries(result.lots.map((lot) => [lot.id, lot])));
+  }, []);
+  useEffect(() => void refreshLots(), [refreshLots]);
+  const heldLot = saved?.status === "changes_requested" ? saved.lotId : undefined;
+  const available = useMemo(() => LOTS.filter(({ id }) => {
+    const state = lots[id]?.state;
+    return state === "available" || (id === heldLot && state === "application_sent");
+  }), [lots, heldLot]);
+  const availableIds = useMemo(() => new Set(available.map(({ id }) => id)), [available]);
+  const validate = () => validateApplication(form, new Date());
   const { errors } = validate();
   const stepErrors = (n: number) => Object.fromEntries(Object.entries(errors).filter(([k]) => APPLICATION_STEP[k as keyof NgoApplication] === n));
   const set = <K extends keyof NgoApplication>(k: K, v: NgoApplication[K]) => setForm({ ...form, [k]: v });
@@ -261,6 +277,10 @@ function Wizard({ initial, saved, onDone }: {
         setError("Confira a candidatura salva na Vila para verificar o resultado do envio.");
         return;
       }
+      if (e instanceof ApiError && e.code === "lot_unavailable") {
+        setForm((current) => ({ ...current, lotId: "" }));
+        void refreshLots();
+      }
       if (e instanceof ApiError && Object.keys(e.fields).length) {
         setShown(e.fields as typeof shown);
         setStep(Math.min(...Object.keys(e.fields).map((k) => APPLICATION_STEP[k as keyof NgoApplication] ?? 4)));
@@ -271,6 +291,7 @@ function Wizard({ initial, saved, onDone }: {
     }
   };
   const decl = form.declarations;
+  const ownPaymentLink = form.paymentMethod === "external_link";
   return (
     <Panel board="P12" sheet icon="📋" title="Cadastro da ONG" subtitle="Candidatura">
       <SheetSteps label="Etapas da candidatura" steps={STEPS} current={step - 1} />
@@ -325,43 +346,43 @@ function Wizard({ initial, saved, onDone }: {
               ))}
               {shown.declarations && <span className="field__error">{shown.declarations}</span>}
             </fieldset>
-            <Field label="Como os recursos podem ser confirmados? *" error={shown.fundsConfirmation} hint="Ex.: extratos da conta da organização, relatório conciliável, página de campanha identificada.">
+            <Field
+              label="Meio de recebimento de doações"
+              error={shown.paymentMethod}
+              hint="A equipe da Vila vai conferir a opção escolhida durante a análise."
+            >
+              <select
+                value={form.paymentMethod ?? "abacatepay"}
+                onChange={(e) => set("paymentMethod", e.target.value === "external_link" ? "external_link" : "abacatepay")}
+              >
+                <option value="abacatepay">Pix da Vila (AbacatePay)</option>
+                <option value="external_link">Link próprio da ONG</option>
+              </select>
+            </Field>
+            {ownPaymentLink && (
+              <Field
+                label="Link de doação da organização *"
+                error={shown.donationUrl}
+                hint="Informe o link HTTPS que a ONG já usa para receber doações."
+              >
+                <input
+                  type="url"
+                  value={form.donationUrl ?? ""}
+                  onChange={(e) => set("donationUrl", e.target.value)}
+                  maxLength={500}
+                  placeholder="https://ong.org.br/doar"
+                />
+              </Field>
+            )}
+            <Field
+              label="Como os recursos podem ser confirmados? *"
+              error={shown.fundsConfirmation}
+              hint={ownPaymentLink
+                ? "Explique como a ONG comprova o recebimento pelo link. Ex.: relatório da plataforma e extrato da conta da organização."
+                : "Explique como a ONG poderá comprovar o recebimento. Ex.: relatório de doações e extrato da conta da organização."}
+            >
               <textarea value={form.fundsConfirmation} onChange={(e) => set("fundsConfirmation", e.target.value)} maxLength={1000} rows={4} />
             </Field>
-            {donationsOn && (
-              <>
-                <Field
-                  label="Meio de recebimento de doações"
-                  error={shown.paymentMethod}
-                  hint="A administração confere esta configuração antes de a casa receber qualquer doação."
-                >
-                  <select
-                    value={form.paymentMethod ?? "abacatepay"}
-                    onChange={(e) => {
-                      const paymentMethod = e.target.value === "external_link" ? "external_link" : "abacatepay";
-                      setForm((current) => ({ ...current, paymentMethod, donationUrl: "" }));
-                    }}
-                  >
-                    <option value="abacatepay">AbacatePay (Subconta Pix com CNPJ da ONG)</option>
-                    <option value="external_link">Link próprio de pagamento (HTTPS)</option>
-                  </select>
-                </Field>
-                {(form.paymentMethod ?? "abacatepay") === "external_link" && (
-                  <Field
-                    label="Link de doação da organização *"
-                    error={shown.donationUrl}
-                    hint="Página https:// da própria ONG. A administração abre e confere o link antes de ativá-lo."
-                  >
-                    <input
-                      value={form.donationUrl ?? ""}
-                      onChange={(e) => set("donationUrl", e.target.value)}
-                      maxLength={500}
-                      placeholder="https://ong.org.br/doar"
-                    />
-                  </Field>
-                )}
-              </>
-            )}
             {filesOn ? (
               <p className="note">Depois de enviar a candidatura, você pode anexar o logo e documentos na tela da candidatura. É opcional.</p>
             ) : (
@@ -371,52 +392,8 @@ function Wizard({ initial, saved, onDone }: {
         )}
         {step === 3 && (
           <>
-            <p className="note">Após a aprovação, nome, resumo, descrição, áreas de atuação e projetos ficarão públicos na Vila. Não inclua dados pessoais nesses textos.</p>
-            <Field label="Resumo (público após aprovação) *" error={shown.summary}>
-              <input value={form.summary} onChange={(e) => set("summary", e.target.value)} maxLength={280} />
-            </Field>
-            <Field label="Sobre a organização *" error={shown.description}>
-              <textarea value={form.description} onChange={(e) => set("description", e.target.value)} maxLength={2000} rows={5} />
-            </Field>
-            <fieldset className={`checks${shown.tags ? " field--error" : ""}`}>
-              <legend>Áreas de atuação (até 4) *</legend>
-              <div className="look__options">
-                {(Object.keys(NGO_TAGS) as NgoTag[]).map((t) => {
-                  const on = form.tags.includes(t);
-                  return (
-                    <button
-                      type="button"
-                      key={t}
-                      className={`btn btn--chip${on ? " is-on" : ""}`}
-                      aria-pressed={on}
-                      disabled={!on && form.tags.length >= 4}
-                      onClick={() => set("tags", on ? form.tags.filter((x) => x !== t) : [...form.tags, t])}
-                    >
-                      {NGO_TAGS[t]}
-                    </button>
-                  );
-                })}
-              </div>
-              {shown.tags && <span className="field__error">{shown.tags}</span>}
-            </fieldset>
-            <fieldset className="checks">
-              <legend>Projetos (opcional, até 3)</legend>
-              {form.projects.map((p, i) => (
-                <div key={i} className="project">
-                  <input placeholder="Título do projeto" value={p.title} maxLength={80} onChange={(e) => set("projects", form.projects.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)))} />
-                  <textarea placeholder="Descrição curta" value={p.description} maxLength={400} rows={2} onChange={(e) => set("projects", form.projects.map((x, j) => (j === i ? { ...x, description: e.target.value } : x)))} />
-                  <button type="button" className="btn btn--small" onClick={() => set("projects", form.projects.filter((_, j) => j !== i))}>
-                    Remover
-                  </button>
-                </div>
-              ))}
-              {form.projects.length < 3 && (
-                <button type="button" className="btn btn--small" onClick={() => set("projects", [...form.projects, { title: "", description: "" }])}>
-                  Adicionar projeto
-                </button>
-              )}
-              {shown.projects && <span className="field__error">{shown.projects}</span>}
-            </fieldset>
+            <p className="note">A equipe usa estes dados para analisar a candidatura. Após a aprovação, você poderá revisar e publicar a apresentação da casinha.</p>
+            <NgoPresentationFields value={form} errors={shown} onChange={patch => setForm(current => ({ ...current, ...patch }))} summaryLabel="Resumo para análise *" />
           </>
         )}
         {step === 4 && (
@@ -431,6 +408,19 @@ function Wizard({ initial, saved, onDone }: {
                 ))}
               </select>
             </Field>
+            <details className="map-picker">
+              <summary className="btn">Escolher no mapa</summary>
+              <p className="note">Selecione um terreno disponível no mapa. A escolha também aparece na lista acima.</p>
+              <div className="map-picker__viewport">
+                <VillageMap
+                  dots={mapDots(lots)}
+                  selection={{ available: availableIds, selected: form.lotId, onSelect: (id) => set("lotId", id) }}
+                />
+              </div>
+              <p className="note" role="status">
+                {availableIds.has(form.lotId) ? `Terreno ${lotNumber(form.lotId)} selecionado.` : "Escolha um dos terrenos disponíveis."}
+              </p>
+            </details>
             <dl className="facts">
               <dt>Organização</dt>
               <dd>
@@ -444,6 +434,16 @@ function Wizard({ initial, saved, onDone }: {
               <dd>{form.summary}</dd>
               <dt>Áreas</dt>
               <dd>{form.tags.map((t) => NGO_TAGS[t]).join(", ")}</dd>
+              <dt>Meio de recebimento de doações</dt>
+              <dd>{ownPaymentLink ? "Link próprio da ONG" : "Pix da Vila (AbacatePay)"}</dd>
+              {ownPaymentLink && (
+                <>
+                  <dt>Link de doação</dt>
+                  <dd>{form.donationUrl}</dd>
+                </>
+              )}
+              <dt>Comprovação de recebimento</dt>
+              <dd>{form.fundsConfirmation}</dd>
             </dl>
             <p className="note">Depois do envio: análise administrativa. A casa só é publicada na Vila se a candidatura for aprovada.</p>
           </>

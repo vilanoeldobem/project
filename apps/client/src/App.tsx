@@ -25,6 +25,7 @@ import { StoryGamePanel } from "./ui/StoryGamePanel";
 import { GameMenu } from "./ui/Menu";
 import { ModerationFlag } from "./ui/Moderation";
 import { NgoApplicationPanel } from "./ui/NgoApplication";
+import { NgoPublicProfilePanel } from "./ui/NgoPublicProfile";
 import { FinalScene } from "./ui/FinalScene";
 import { Missions } from "./ui/Missions";
 import { LifeDialog, NpcDialog } from "./ui/NpcDialog";
@@ -104,6 +105,7 @@ export function App() {
       {panel.kind === "environment" && <EnvironmentPanel />}
       {panel.kind === "account" && <Account then={panel.then} reason={panel.reason} />}
       {panel.kind === "ngo" && <NgoApplicationPanel lotId={panel.lotId} />}
+      {panel.kind === "ngo-profile" && <NgoPublicProfilePanel onPublished={loadLots} />}
       <GameSound />
       <Presence />
       <EnvironmentDebug />

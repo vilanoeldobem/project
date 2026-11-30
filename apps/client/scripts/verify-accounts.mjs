@@ -427,26 +427,29 @@ for (const label of ["CNPJ ativo", "Pelo menos 1 ano de existência", "Forma con
 await a.getByLabel("Como os recursos podem ser confirmados? *").fill("Extratos mensais da conta da organização e relatório conciliável.");
 const paymentMode = a.getByRole("combobox", { name: /Meio de recebimento de doações/ });
 const paymentUrl = a.getByRole("textbox", { name: /Link de doação da organização/ });
-if (config.donations) {
-  await paymentMode.selectOption("external_link");
-  await paymentUrl.fill("https://example.org/doar");
-  await paymentMode.selectOption("abacatepay");
-  if (await paymentUrl.count()) errors.push("applicant: switching back to AbacatePay kept the external link input");
-  await paymentMode.selectOption("external_link");
-  if (await paymentUrl.inputValue()) errors.push("applicant: switching back to an external link restored the discarded URL");
-  await paymentUrl.fill("https://example.org/doar");
-} else if (await paymentMode.count() || await paymentUrl.count()) {
-  errors.push("applicant: payment fields visible with donations off");
-}
+await paymentMode.selectOption("external_link");
 await click(a.getByRole("button", { name: "Continuar" }));
-await a.getByLabel("Resumo (público após aprovação) *").fill("Oficinas de leitura para crianças do bairro.");
-if (!(await visible(a.getByText("Após a aprovação, nome, resumo, descrição, áreas de atuação e projetos ficarão públicos na Vila. Não inclua dados pessoais nesses textos."), API_WAIT))) errors.push("applicant: public-content disclosure missing");
+if (!(await visible(a.getByText(/Informe um link HTTPS público válido/)))) errors.push("applicant: external payment link was not required");
+await paymentUrl.fill("https://example.org/doar");
+await paymentMode.selectOption("abacatepay");
+if (await paymentUrl.count()) errors.push("applicant: AbacatePay kept the external link input");
+await paymentMode.selectOption("external_link");
+if ((await paymentUrl.inputValue()) !== "https://example.org/doar") errors.push("applicant: toggling payment mode lost the draft link");
+await click(a.getByRole("button", { name: "Continuar" }));
+await a.getByLabel("Resumo para análise *").fill("Oficinas de leitura para crianças do bairro.");
+if (!(await visible(a.getByText(/Após a aprovação, você poderá revisar e publicar a apresentação da casinha/), API_WAIT))) errors.push("applicant: separate public presentation disclosure missing");
 await a.getByLabel("Sobre a organização *").fill("Atendemos crianças de 6 a 12 anos com reforço escolar, leitura e atividades culturais no contraturno escolar.");
 await click(a.getByRole("button", { name: "Crianças" }));
 await click(a.getByRole("button", { name: "Educação" }));
 await click(a.getByRole("button", { name: "Continuar" }));
-const lotValue = await a.getByLabel("Terreno desejado *").locator("option").nth(1).getAttribute("value", { timeout: API_WAIT });
-await a.getByLabel("Terreno desejado *").selectOption(lotValue);
+const lotSelector = a.getByLabel("Terreno desejado *");
+const firstAvailable = lotSelector.locator("option").nth(1);
+const lotValue = await firstAvailable.getAttribute("value", { timeout: API_WAIT });
+const mapLabel = (await firstAvailable.textContent()).trim();
+await click(a.getByText("Escolher no mapa", { exact: true }));
+await click(a.getByRole("group", { name: "Mapa da Vila" }).getByRole("button", { name: mapLabel, exact: true }));
+if ((await lotSelector.inputValue()) !== lotValue) errors.push("applicant: map selection did not select the same lot in the form");
+await click(a.getByText("Escolher no mapa", { exact: true }));
 await a.screenshot({ path: `${out}accounts-2-review-step.png` });
 // Lose just the response, after the API persisted the form. The applicant confirms it by reading the saved application.
 await a.evaluate((apiOrigin) => {

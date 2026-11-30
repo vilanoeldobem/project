@@ -91,13 +91,28 @@ export interface GalleryPhoto {
   position: number;
 }
 
-/**
- * The public gallery of a published NGO (`GET /ngos/:id`): empty while the API has photos off, null when the
- * profile cannot be read. The game reads it only for an administrator in moderation mode (IMPL-0021).
- */
+export interface PublicNgo {
+  id: string;
+  summary: string | null;
+  description: string | null;
+  tags: import("@vila/shared/accounts/validate").NgoTag[];
+  projects: import("@vila/shared/accounts/validate").NgoProject[];
+  photos?: GalleryPhoto[];
+  profilePending?: boolean;
+  city?: string;
+  website?: string | null;
+  contactEmail?: string | null;
+}
+
+export const fetchPublicNgo = async (ngoId: string): Promise<PublicNgo | null> => {
+  const result = await getJson<{ ngo?: PublicNgo }>(`/ngos/${ngoId}`);
+  return result?.ngo ?? null;
+};
+
+/** Empty with photos off, null when the profile cannot be read. */
 export const fetchGallery = async (ngoId: string): Promise<GalleryPhoto[] | null> => {
-  const profile = await getJson<{ ngo?: { photos?: GalleryPhoto[] } }>(`/ngos/${ngoId}`);
-  return profile?.ngo ? (profile.ngo.photos ?? []) : null;
+  const ngo = await fetchPublicNgo(ngoId);
+  return ngo ? ngo.photos ?? [] : null;
 };
 
 /**

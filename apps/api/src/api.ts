@@ -56,6 +56,7 @@ import { mailConfigured } from "./mail";
 import { getApplication, submitApplication } from "./ngo";
 import { getProgress, postEvents } from "./progress";
 import { publicNgo } from "./public-ngo";
+import { getOwnNgoProfile, profileTableMissing, publishNgoProfile } from "./ngo-public-profile";
 import { readiness } from "./readiness";
 import { residentialPlots, residentialPlotsEnabled } from "./residential-plots";
 import { decidePhoto, deleteOwnPhoto, listPhotos, pendingPhotos, photoContent, uploadPhoto } from "./ngo-photos";
@@ -233,28 +234,33 @@ async function lots(env: Env): Promise<LotRow[] | null> {
   // The same sum `GET /ngos/:id/donation-info` answers (IMPL-0023): confirmed donations of the published NGO.
   const TOTAL = `CASE WHEN n.status = 'published' AND l.state = 'published' THEN
        (SELECT COALESCE(SUM(d.amount_cents), 0) FROM donations d WHERE d.ngo_id = n.id AND d.status = 'paid') END`;
-  const query = (logo: string, total: string) =>
+  const query = (logo: string, total: string, profiles: boolean) =>
     env.DB!.prepare(
       `SELECT l.id, l.street, l.slot, l.x, l.z, l.state,
               CASE WHEN n.status = 'published' AND l.state = 'published' THEN n.id END AS ngo_id,
               CASE WHEN n.status = 'published' AND l.state = 'published' THEN n.name END AS ngo_name,
-              CASE WHEN n.status = 'published' AND l.state = 'published' THEN n.summary END AS ngo_summary,
+              CASE WHEN n.status = 'published' AND l.state = 'published' THEN
+                ${profiles ? "CASE WHEN p.revision IS NULL THEN n.summary ELSE json_extract(p.content, '$.summary') END" : "n.summary"}
+              END AS ngo_summary,
               ${logo} AS ngo_logo,
               ${total} AS confirmed_cents
          FROM lots l LEFT JOIN ngos n ON n.id = l.ngo_id
+         ${profiles ? "LEFT JOIN ngo_public_profiles p ON p.ngo_id = n.id" : ""}
         ORDER BY l.street, l.slot`
     ).all<Omit<LotRow, "ngo_level"> & { confirmed_cents: number | null }>();
   // `ngo_files` and `donations` are read only with their feature on, and a database that does not have one of
   // them yet (migration 0006 or 0011 not applied) still answers, without logos or without levels: this public
   // route must never depend on a later migration.
   let logo = filesBucket(env) ? LOGO : "NULL", total = ngoLevelsEnabled(env) ? TOTAL : "NULL";
+  let profiles = true;
   for (;;) {
     try {
-      const { results } = await query(logo, total);
+      const { results } = await query(logo, total, profiles);
       // The level goes out, the amount does not.
       return results.map(({ confirmed_cents, ...row }) => ({ ...row, ngo_level: confirmed_cents === null || confirmed_cents === undefined ? null : ngoLevel(confirmed_cents) }));
     } catch (e) {
-      if (logo !== "NULL" && noFilesTable(e)) logo = "NULL";
+      if (profiles && profileTableMissing(e)) profiles = false;
+      else if (logo !== "NULL" && noFilesTable(e)) logo = "NULL";
       else if (total !== "NULL" && noDonationsTable(e)) total = "NULL";
       else throw e;
     }
@@ -380,7 +386,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (
       (accountRequest || serverRequest || donationRequest) &&
       err instanceof Error &&
-      /no such column: (?:[a-z_]+\.)?(?:files_deleting|file_write_token|blocked|hold_reason)\b|no such table: (?:ngo_withdrawals|moderation_tickets|donation_settings|ngo_payment_configs|donations|donation_redirects|abacatepay_webhook_events|donation_intents|abacatepay_pending_events)\b|has no column named hold_reason\b/i.test(err.message)
+      (profileTableMissing(err) || /no such column: (?:[a-z_]+\.)?(?:files_deleting|file_write_token|blocked|hold_reason)\b|no such table: (?:ngo_withdrawals|moderation_tickets|donation_settings|ngo_payment_configs|donations|donation_redirects|abacatepay_webhook_events|donation_intents|abacatepay_pending_events)\b|has no column named hold_reason\b/i.test(err.message))
     )
       return errorResponse(new HttpError(503, "schema_outdated"));
     // Never log request parameters or personal data; only the route and the error type.
@@ -415,6 +421,8 @@ async function accountRoute(request: Request, env: Env, url: URL): Promise<Respo
   if (is("GET", "/donations/my-title")) return getMyTitle(request, env);
   if (is("GET", "/ngo/application")) return getApplication(request, env);
   if (is("POST", "/ngo/application")) return submitApplication(request, env);
+  if (is("GET", "/ngo/public-profile")) return getOwnNgoProfile(request, env);
+  if (is("POST", "/ngo/public-profile")) return publishNgoProfile(request, env);
   if (is("POST", "/ngo/photos")) return uploadPhoto(request, env);
   if (is("GET", "/ngo/photos")) return listPhotos(request, env, url.searchParams.get("ngoId") ?? "", false);
   if (is("GET", "/admin/ngo-photos")) return pendingPhotos(request, env);

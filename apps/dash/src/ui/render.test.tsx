@@ -427,6 +427,15 @@ describe("link to one application (IMPL-0021)", () => {
 });
 
 describe("review of an application", () => {
+  it("shows the requested receiving method and evidence before donations are enabled", () => {
+    const page = review({ paymentMethod: "external_link", donationUrl: "https://ong.example/doar" });
+    expect(page).toContain("Meio de recebimento solicitado");
+    expect(page).toContain("Link próprio da ONG");
+    expect(page).toContain("https://ong.example/doar");
+    expect(page).toContain(DETAIL.application.fundsConfirmation);
+    expect(page).not.toContain('href="https://ong.example/doar"');
+  });
+
   it("explains pending account erasure and keeps only rejection enabled for an open application", () => {
     const page = review({}, { applicant:{ nickname:"ong_teste",deletionPending:true } });
     expect(page).toContain('data-state="deletion-pending"');
