@@ -17,6 +17,7 @@ const NGO = "a0000000-0000-4000-8000-000000000001";
 const ORIGIN = "https://play.example";
 const SECRET = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const API_KEY = "abc_dev_test_key";
+const PROD_API_KEY = "abc_prod_test_key";
 const BASE = "https://pay.test/v2";
 const PRIMARY_CNPJ = "11444777000161";
 const NGO_CNPJ = "11222333000181";
@@ -287,6 +288,7 @@ describe("configuration", () => {
       sub_account_id: `dev_sacc_${PRIMARY_CNPJ}`,
     });
     env.ENVIRONMENT = "production";
+    env.ABACATEPAY_API_KEY = PROD_API_KEY;
     const prod = await settings({ subAccountId: undefined });
     expect(prod.status).toBe(409);
     expect(((await prod.json()) as { error: string }).error).toBe("subaccounts_unavailable");
@@ -300,6 +302,7 @@ describe("configuration", () => {
 
   it("refuses a sandbox sub-account id in production instead of silently dropping the split", async () => {
     env.ENVIRONMENT = "production";
+    env.ABACATEPAY_API_KEY = PROD_API_KEY;
     const refused = await settings({ subAccountId: "dev_sacc_x" });
     expect(refused.status).toBe(400);
     const fields = ((await refused.json()) as { fields?: Record<string, string> }).fields ?? {};
@@ -603,6 +606,19 @@ describe("webhook reconciliation", () => {
     const { donation } = (await (await pix({ targetKind: "ngo", ngoId: NGO, amountCents: 1000 }, "donor")).json()) as { donation: { id: string } };
     donationId = donation.id;
     chargeId = db.sql("SELECT provider_charge_id FROM donations WHERE id=?", donationId)[0].provider_charge_id as string;
+  });
+
+  it.each([
+    ["production", true],
+    ["staging", false],
+  ])("ignores a signed webhook from the other AbacatePay mode in %s", async (environment, devMode) => {
+    env.ENVIRONMENT = environment;
+    const delivery = event("log_wrong_mode", "transparent.completed", chargeId, "PAID");
+    const response = await webhook({ ...delivery, apiVersion: 2, devMode });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, applied: false, ignored: true });
+    expect(db.sql("SELECT status,title_credited FROM donations WHERE id=?", donationId)).toEqual([{ status: "pending", title_credited: 0 }]);
+    expect([count("abacatepay_webhook_events"), count("abacatepay_pending_events")]).toEqual([0, 0]);
   });
 
   it("marks the donation paid, credits the Título once and counts it in the public indicators", async () => {
@@ -1319,12 +1335,25 @@ describe("durable creation intent (IMPL-0028)", () => {
   it("checks the provider configuration before writing an intent, so a configuration error leaves nothing", async () => {
     env.ABACATEPAY_API_KEY = undefined;
     expect(await errorOf(await pix({ targetKind: "global", amountCents: 500 }, "donor"))).toEqual([503, "payment_provider_unavailable"]);
-    env.ABACATEPAY_API_KEY = API_KEY;
+    env.ABACATEPAY_API_KEY = PROD_API_KEY;
     // A sandbox marker in production must never route money.
     await db.prepare("UPDATE donation_settings SET primary_sub_account_id = 'dev_sacc_x'").run();
     env.ENVIRONMENT = "production";
     expect(await errorOf(await pix({ targetKind: "global", amountCents: 500 }, "donor"))).toEqual([409, "subaccounts_unavailable"]);
     expect([count("donation_intents"), creates().length]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ["production", API_KEY],
+    ["staging", PROD_API_KEY],
+    ["staging", "abc_dev_"],
+  ])("rejects an incompatible AbacatePay key before making API calls in %s", async (environment, apiKey) => {
+    env.ENVIRONMENT = environment;
+    env.ABACATEPAY_API_KEY = apiKey;
+    calls = [];
+    expect(await errorOf(await pix({ targetKind: "global", amountCents: 500 }, "donor"))).toEqual([503, "payment_provider_unavailable"]);
+    expect(await errorOf(await settings())).toEqual([503, "payment_provider_unavailable"]);
+    expect([count("donation_intents"), calls.length]).toEqual([0, 0]);
   });
 
   it("stores an early webhook as unmatched, ignores its redelivery, and applies it when the donation appears", async () => {

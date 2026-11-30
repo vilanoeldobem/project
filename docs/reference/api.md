@@ -902,7 +902,8 @@ Regras:
   indicadores com `title_credited = 0`: a regra do Título para link externo segue PENDENTE (PEN-026).
 - **Webhook**: exige `X-Webhook-Secret` (ou `?webhookSecret=`) igual a `ABACATEPAY_WEBHOOK_SECRET` **e**
   `X-Webhook-Signature` = base64(HMAC-SHA256(corpo bruto, chave pública da AbacatePay)), comparados em tempo
-  constante. O corpo é lido como bytes, nunca re-serializado. O id do evento (`log_…`) entra em
+  constante. A API lê o corpo original e o campo `devMode` do envelope v2. Se o evento indicar outro ambiente,
+  responde `{ok: true, applied: false, ignored: true}` sem gravar nada. O id do evento (`log_…`) entra em
   `abacatepay_webhook_events` (processado) ou em `abacatepay_pending_events` (em espera), nunca nos dois: a
   repetição de um id que está em qualquer um deles responde `{ok: true, duplicate: true}` e não altera nada. A
   atualização da doação só vale enquanto o id não está em nenhuma das duas tabelas, e a gravação vem em seguida na
@@ -982,6 +983,8 @@ Regras:
     está numa intenção `unknown` que ainda pode concluí-la → `409 event_has_replayable_intent`; id inexistente →
     `404 not_found`. Uma reentrega do mesmo id, mesmo com conteúdo que não é mais acompanhado, continua `duplicate` e
     nunca é gravada como processada enquanto o evento espera.
+- **Chave da AbacatePay**: produção aceita `abc_prod_…`; desenvolvimento e homologação usam `abc_dev_…`.
+  A API recusa uma chave ausente ou de outro ambiente com `503 payment_provider_unavailable` antes de consultar o provedor.
 - **Sandbox**: com `ABACATEPAY_API_KEY` de sandbox (`abc_dev_…`) e sem subcontas habilitadas na conta, a
   configuração usa o marcador local `dev_sacc_<cnpj>` e a cobrança sai sem `splits`; o split completo continua
   gravado no D1. Em produção a mesma recusa vira `409 subaccounts_unavailable`, e o admin pode informar um
