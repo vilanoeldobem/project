@@ -29,15 +29,17 @@ export function GameSummary({
       : "A recompensa de primeira vitória fica no Caderno para confirmar.";
   return (
     <section className="game-summary" role="status" aria-live="polite">
-      <h3>Muito bem!</h3>
-      <p>
-        {title} concluído no modo {DIFFICULTY_LABEL[difficulty]}.
-      </p>
-      <p className="game-summary__moves">
-        Movimentos: {moves} · Tentativas: {attempts}
-      </p>
-      <p className="game-summary__reward">{reward}</p>
-      <div className="actions">
+      <div className="game-summary__text">
+        <h3>Muito bem!</h3>
+        <p>
+          {title} concluído no modo {DIFFICULTY_LABEL[difficulty]}.
+        </p>
+        <p className="game-summary__moves">
+          Movimentos: {moves} · Tentativas: {attempts}
+        </p>
+        <p className="game-summary__reward">{reward}</p>
+      </div>
+      <div className="actions game-summary__actions">
         <button className="btn btn--primary" type="button" onClick={onAgain}>
           Jogar novamente
         </button>

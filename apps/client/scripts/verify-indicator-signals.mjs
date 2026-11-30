@@ -40,7 +40,7 @@ try {
   assert.equal(games.length, 9);
   const launchGame = async game => {
     await catalog();
-    const card = page.locator(".sheet-card").filter({ has: page.getByRole("heading", {name: game.title}) });
+    const card = page.locator(".game-tile").filter({ has: page.getByRole("heading", {name: game.title}) });
     await card.getByRole("button", {name: "Jogar", exact: true}).click();
     await page.getByRole("dialog", {name: game.title}).waitFor();
   };
@@ -85,7 +85,7 @@ try {
   assert.ok(!(await signals()).some(([kind]) => kind === "play-memory"));
 
   await catalog();
-  await page.locator(".sheet-card").filter({has: page.getByRole("heading", {name: /Jogo da Memória/})}).getByRole("button").click();
+  await page.locator(".game-tile").filter({has: page.getByRole("heading", {name: /Jogo da Memória/})}).getByRole("button").click();
   await button("Calma").click();
   const cards = page.getByRole("grid").getByRole("button");
   const bySymbol = new Map();

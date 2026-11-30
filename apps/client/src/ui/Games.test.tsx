@@ -54,7 +54,7 @@ describe("the minigame catalogue (P09)", () => {
     expect(html).toContain("Nina");
     expect(html).toContain("Encontre os pares.");
     expect(html).toContain("Primeira vitória vale +25 XP");
-    expect((html.match(/<button class="btn btn--primary">Jogar<\/button>/g) ?? []).length).toBe(15);
+    expect((html.match(/<button class="btn btn--primary game-tile__play">Jogar<\/button>/g) ?? []).length).toBe(15);
   });
 
   it("says playing is free and no game has a timer", () => {
@@ -62,7 +62,9 @@ describe("the minigame catalogue (P09)", () => {
     expect(html).toContain("Jogar nunca é uma doação.");
     expect(html).toContain("Nenhum jogo tem cronômetro");
     expect(html).toContain("pular depois de três tentativas");
-    expect(html).toContain("Jogos concluídos: 0 de 15");
+    expect(html).toContain("Jogos concluídos");
+    expect(html).toContain("Vitórias no Desafio");
+    for (const category of ["Memória", "Música", "Lógica", "Oficina", "Natureza"]) expect(html).toContain(category);
     for (const name of ["Tetris", "Pop It", "Gemini", "Chicken", "Sudoku", "Colorir", "7 Erros"]) expect(html).not.toContain(name);
   });
 });

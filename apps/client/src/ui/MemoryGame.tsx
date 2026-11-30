@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 
+import { gameById } from "@vila/shared/game/quests-v2/minigames";
+
 import { canSkip } from "../game/story-games";
 import { cue, loadGameDifficulty, recordMinigamePlay, saveGameDifficulty } from "../game/minigame-play";
 import { useVila } from "../game/store";
 import { GameSummary } from "./GameSummary";
+import { Icon } from "./icons";
 import { Panel } from "./Panel";
 
 /** Memory game (P09; first minigame in doc 23, now one of the fifteen). Playing is free, never a donation. */
@@ -125,24 +128,73 @@ export function MemoryGame({
     close();
   };
 
-  return (
-    <Panel kicker="Jogar gratuitamente" title="Jogo da Memória" subtitle="Jogar nunca é uma doação.">
-      <div className="game-tabs" role="group" aria-label="Dificuldade">
-        {(Object.keys(PAIRS) as Difficulty[]).map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={`btn btn--chip${item === difficulty ? " is-on" : ""}`}
-            aria-pressed={item === difficulty}
-            onClick={() => reset(item)}
-          >
-            {item === "calma" ? "Calma" : item === "normal" ? "Normal" : "Desafio"}
-          </button>
-        ))}
-      </div>
-      <p className="note">
-        Jogadas: {moves} · Pares: {matched.size / 2}/{symbols.length} · Tentativas: {attempts}
+  const meta = gameById("jogo-da-memoria");
+  const footer = result ? undefined : (
+    <div className="game-footer">
+      <p className="game-footer__meta">
+        Jogadas {moves} · Pares {matched.size / 2}/{symbols.length} · Tentativas {attempts}
+        {!canSkip(attempts) && " · Pular após 3"}
       </p>
+      <div className="game-actions">
+        <button className="btn" type="button" onClick={() => setPaused((value) => !value)}>
+          {paused ? "Continuar" : "Pausar"}
+        </button>
+        <button className="btn" type="button" onClick={restart} disabled={paused}>
+          {won ? "Jogar de novo" : "Recomeçar"}
+        </button>
+        <button
+          className="btn"
+          type="button"
+          onClick={skip}
+          disabled={!canSkip(attempts)}
+          aria-label={canSkip(attempts) ? "Pular minijogo" : "Pular minijogo (disponível após 3 tentativas)"}
+        >
+          {canSkip(attempts) ? "Pular minijogo" : "Pular"}
+        </button>
+      </div>
+    </div>
+  );
+
+  return (
+    <Panel icon={<Icon name="star" />} title="Jogo da Memória" subtitle="Jogar nunca é uma doação." footer={footer}>
+      <div className="game-head">
+        <div className="game-head__intro">
+          <p className="lead">Encontre todos os pares sem pressa.</p>
+          {meta && (
+            <p className="game-place">
+              {meta.locationLabel} · {meta.hostName}
+            </p>
+          )}
+          <button className="game-link" type="button" onClick={() => open({ kind: "games" })}>
+            Voltar aos minijogos
+          </button>
+        </div>
+        <div className="game-tabs game-tabs--compact" role="group" aria-label="Dificuldade">
+          {(Object.keys(PAIRS) as Difficulty[]).map((item) => (
+            <button
+              key={item}
+              type="button"
+              className={`btn btn--chip${item === difficulty ? " is-on" : ""}`}
+              aria-pressed={item === difficulty}
+              onClick={() => reset(item)}
+            >
+              {item === "calma" ? "Calma" : item === "normal" ? "Normal" : "Desafio"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {result && (
+        <GameSummary
+          title="Jogo da Memória"
+          difficulty={result.difficulty}
+          moves={result.moves}
+          attempts={result.attempts}
+          xp={result.xp}
+          firstWin={result.firstWin}
+          onAgain={again}
+          onVillage={close}
+        />
+      )}
       {paused ? (
         <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>
       ) : (
@@ -162,32 +214,6 @@ export function MemoryGame({
           })}
         </div>
       )}
-      {result && (
-        <GameSummary
-          title="Jogo da Memória"
-          difficulty={result.difficulty}
-          moves={result.moves}
-          attempts={result.attempts}
-          xp={result.xp}
-          firstWin={result.firstWin}
-          onAgain={again}
-          onVillage={close}
-        />
-      )}
-      <div className="actions">
-        <button className="btn" type="button" onClick={() => setPaused((value) => !value)} disabled={Boolean(result)}>
-          {paused ? "Continuar" : "Pausar"}
-        </button>
-        <button className="btn" type="button" onClick={restart} disabled={paused || Boolean(result)}>
-          {won ? "Jogar de novo" : "Recomeçar"}
-        </button>
-        <button className="btn" type="button" onClick={skip} disabled={!canSkip(attempts) || Boolean(result)}>
-          {canSkip(attempts) ? "Pular minijogo" : "Pular minijogo (3 tentativas)"}
-        </button>
-        <button className="btn" type="button" onClick={() => open({ kind: "games" })}>
-          Voltar aos minijogos
-        </button>
-      </div>
     </Panel>
   );
 }

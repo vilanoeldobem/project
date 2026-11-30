@@ -41,7 +41,7 @@ await arrive(page, errors, "arrival");
 await page.waitForTimeout(800);
 
 const dialog = await openCatalogue();
-const cards = dialog.locator(".sheet-cards .sheet-card");
+const cards = dialog.locator(".game-grid .game-tile");
 if ((await cards.count()) !== 15) errors.push(`catalogue: expected 15 cards, got ${await cards.count()}`);
 for (const title of ["Jogo da Memória", "Sino Afinado", "Lanternas da Praça", "Balança da Feira", "Mosaico do Coreto"]) {
   if (!(await dialog.textContent())?.includes(title)) errors.push(`catalogue: missing ${title}`);
@@ -104,11 +104,32 @@ await skipCatalogue.locator('[data-game-id="oficina-dos-presentes"]').getByRole(
 const skipped = page.getByRole("dialog", { name: "Oficina dos Presentes" });
 await skipped.waitFor({ timeout: 10000 });
 for (let i = 0; i < 3; i++) await skipped.getByRole("button", { name: "Conferir" }).click();
+await page.screenshot({ path: `${out}minigames-3-pulo.png` });
 await skipped.getByRole("button", { name: "Pular minijogo" }).click();
 await page.waitForTimeout(300);
 const afterSkip = await page.evaluate(() => window.__vila.progress());
 if (afterSkip.completed["minigame-oficina-dos-presentes"]) errors.push("skip: a skipped game completed its play mission");
-await page.screenshot({ path: `${out}minigames-3-pulo.png` });
+
+// Phone: one column, bottom sheet, no sideways scroll in the catalogue or in a game. Close the desktop page
+// first so the software renderer has one canvas at a time.
+await page.close();
+const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
+mobile.on("pageerror", (e) => { if (!offline(e.message)) errors.push(`mobile: ${e.message}`); });
+mobile.on("console", (m) => m.type() === "error" && !offline(m.text()) && !analyticsNoise(m.text()) && !frameworkNoise(m.text()) && errors.push(`mobile: ${m.text()}`));
+await mobile.goto(url, { waitUntil: "load" });
+await mobile.waitForSelector("canvas", { timeout: 30000 });
+await arrive(mobile, errors, "mobile");
+await mobile.getByRole("button", { name: "Jogar", exact: true }).first().click();
+const mobileCatalogue = mobile.getByRole("dialog", { name: "Minijogos da Vila" });
+await mobileCatalogue.waitFor({ timeout: 10000 });
+if ((await mobileCatalogue.locator(".game-tile").count()) !== 15) errors.push("mobile catalogue: expected 15 tiles");
+if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile catalogue: the page scrolls sideways");
+await mobile.screenshot({ path: `${out}minigames-4-catalogo-mobile.png` });
+await mobileCatalogue.locator('[data-game-id="lanternas-da-praca"]').getByRole("button", { name: "Jogar" }).click();
+const mobileGame = mobile.getByRole("dialog", { name: "Lanternas da Praça" });
+await mobileGame.waitFor({ timeout: 10000 });
+if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile game: the page scrolls sideways");
+await mobile.screenshot({ path: `${out}minigames-5-jogo-mobile.png` });
 
 await browser.close();
 if (errors.length) {

@@ -221,6 +221,10 @@ export function RecallBoard({
           ))}
         </ol>
       )}
+      <p className="note">
+        Escolhidas: {picks.length} de {puzzle.sequence.length}.{" "}
+        {picks.length > 0 && `Ordem: ${picks.map((id) => byId.get(id)?.label).join(" · ")}`}
+      </p>
       <div className="game-board game-board--lanterns" data-board-kind="recall" aria-label="Lanternas da praça">
         {puzzle.lanterns.map((token) => (
           <button
@@ -237,10 +241,6 @@ export function RecallBoard({
           </button>
         ))}
       </div>
-      <p className="note">
-        Escolhidas: {picks.length} de {puzzle.sequence.length}.{" "}
-        {picks.length > 0 && `Ordem: ${picks.map((id) => byId.get(id)?.label).join(" · ")}`}
-      </p>
     </>
   );
 }

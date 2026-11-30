@@ -17,7 +17,8 @@ describe("story game panel", () => {
     expect(html).toContain("Calma");
     expect(html).toContain("Normal");
     expect(html).toContain("Desafio");
-    expect(html).toContain("Pular minijogo (3 tentativas)");
+    expect(html).toContain("Pular após 3");
+    expect(html).toContain(">Pular<");
     expect(html).toMatch(/disabled=""/);
     expect(html).not.toMatch(/R\$|comprar|preço|checkout|pagamento/i);
   });
@@ -42,7 +43,8 @@ describe("new village boards", () => {
     const html = renderToStaticMarkup(<StoryGamePanel gameId={gameId} />);
     expect(html).toContain(`data-board-kind="${kind}"`);
     expect(html).toContain("Conferir");
-    expect(html).toContain("Pular minijogo (3 tentativas)");
+    expect(html).toContain("Pular após 3");
+    expect(html).toContain(">Pular<");
   });
 });
 

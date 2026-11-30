@@ -6,7 +6,7 @@
  */
 import { useMemo, useState } from "react";
 
-import { gameById } from "@vila/shared/game/quests-v2/minigames";
+import { gameById, type MinigameCategory } from "@vila/shared/game/quests-v2/minigames";
 
 import {
   balanceCorrect,
@@ -34,10 +34,12 @@ import {
 import { cue, loadGameDifficulty, recordMinigamePlay, saveGameDifficulty } from "../game/minigame-play";
 import { useVila } from "../game/store";
 import { GameSummary } from "./GameSummary";
+import { Icon, type IconName } from "./icons";
 import { Panel } from "./Panel";
 import { BalanceBoard, CraftBoard, DeduceBoard, MosaicBoard, RecallBoard } from "./StoryBoards";
 import { TokenGlyph } from "./TokenGlyph";
 
+const CATEGORY_ICON: Record<MinigameCategory, IconName> = { memoria: "star", musica: "speech", logica: "target", oficina: "gift", natureza: "snow" };
 const DIFFICULTIES: readonly { id: Difficulty; label: string }[] = [
   { id: "calma", label: "Calma" },
   { id: "normal", label: "Normal" },
@@ -192,28 +194,82 @@ export function StoryGamePanel({
     }
   };
 
-  return (
-    <Panel board="P09" sheet icon={def.icon} title={def.title} subtitle="Jogar nunca é uma doação.">
-      <p className="lead">{def.instruction}</p>
-      <div className="game-tabs" role="group" aria-label="Dificuldade">
-        {DIFFICULTIES.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            className={`btn btn--chip${item.id === difficulty ? " is-on" : ""}`}
-            aria-pressed={item.id === difficulty}
-            onClick={() => changeDifficulty(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
-      <p className="note">
-        <strong>{puzzle.rule}</strong>
+  const footer = finished ? undefined : (
+    <div className="game-footer">
+      <p className="game-footer__meta">
+        Movimentos {moves} · Tentativas {attempts}
+        {!canSkip(attempts) && " · Pular após 3"}
       </p>
-      <p className="note">Dica: {puzzle.hint}</p>
+      <div className="game-actions">
+        <button className="btn" type="button" onClick={() => setPaused((value) => !value)}>
+          {paused ? "Continuar" : "Pausar"}
+        </button>
+        <button className="btn" type="button" onClick={retry} disabled={paused}>
+          Tentar outra vez
+        </button>
+        <button
+          className="btn"
+          type="button"
+          onClick={skip}
+          disabled={!canSkip(attempts)}
+          aria-label={canSkip(attempts) ? "Pular minijogo" : "Pular minijogo (disponível após 3 tentativas)"}
+        >
+          {canSkip(attempts) ? "Pular minijogo" : "Pular"}
+        </button>
+        <button className="btn btn--primary" type="button" onClick={check} disabled={paused}>
+          Conferir
+        </button>
+      </div>
+    </div>
+  );
 
-      {paused ? (
+  return (
+    <Panel board="P09" sheet icon={<Icon name={CATEGORY_ICON[game.category]} />} title={def.title} subtitle="Jogar nunca é uma doação." footer={footer}>
+      <div className="game-head">
+        <div className="game-head__intro">
+          <p className="lead">{def.instruction}</p>
+          <p className="game-place">
+            {game.locationLabel} · {game.hostName}
+          </p>
+          <button className="game-link" type="button" onClick={() => open({ kind: "games" })}>
+            Voltar aos minijogos
+          </button>
+        </div>
+        <div className="game-tabs game-tabs--compact" role="group" aria-label="Dificuldade">
+          {DIFFICULTIES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`btn btn--chip${item.id === difficulty ? " is-on" : ""}`}
+              aria-pressed={item.id === difficulty}
+              onClick={() => changeDifficulty(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="game-brief">
+        <p className="game-rule">
+          <strong>Como jogar.</strong> {puzzle.rule}
+        </p>
+        <p className="note">Dica: {puzzle.hint}</p>
+      </div>
+
+      {finished && (
+        <GameSummary
+          title={def.title}
+          difficulty={finished.difficulty}
+          moves={finished.moves}
+          attempts={finished.attempts}
+          xp={finished.xp}
+          firstWin={finished.firstWin}
+          onAgain={again}
+          onVillage={close}
+        />
+      )}
+
+      {!finished && (paused ? (
         <p className="game-paused">Jogo pausado. Nada corre enquanto você descansa.</p>
       ) : puzzle.kind === "order" ? (
         <OrderBoard puzzle={puzzle} picks={picks} setPicks={movePicks} frozen={frozen} />
@@ -229,43 +285,13 @@ export function StoryGamePanel({
         <BalanceBoard puzzle={puzzle} sides={sides} setSides={moveSides} frozen={frozen} />
       ) : (
         <MosaicBoard puzzle={puzzle} chosen={chosen} setChosen={moveChosen} frozen={frozen} />
-      )}
+      ))}
 
-      <p className="game-status" role="status" aria-live="polite">
-        {status}
-      </p>
-      <p className="note">
-        Movimentos: {moves} · Tentativas: {attempts}. O botão de pular fica disponível depois de 3 tentativas.
-      </p>
-      {finished && (
-        <GameSummary
-          title={def.title}
-          difficulty={finished.difficulty}
-          moves={finished.moves}
-          attempts={finished.attempts}
-          xp={finished.xp}
-          firstWin={finished.firstWin}
-          onAgain={again}
-          onVillage={close}
-        />
+      {!finished && (
+        <p className="game-status" role="status" aria-live="polite">
+          {status}
+        </p>
       )}
-      <div className="actions">
-        <button className="btn" type="button" onClick={() => setPaused((value) => !value)} disabled={frozen}>
-          {paused ? "Continuar" : "Pausar"}
-        </button>
-        <button className="btn btn--primary" type="button" onClick={check} disabled={paused || frozen}>
-          Conferir
-        </button>
-        <button className="btn" type="button" onClick={retry} disabled={paused || frozen}>
-          Tentar outra vez
-        </button>
-        <button className="btn" type="button" onClick={skip} disabled={!canSkip(attempts) || frozen}>
-          {canSkip(attempts) ? "Pular minijogo" : "Pular minijogo (3 tentativas)"}
-        </button>
-        <button className="btn" type="button" onClick={() => open({ kind: "games" })}>
-          Voltar aos minijogos
-        </button>
-      </div>
     </Panel>
   );
 }
