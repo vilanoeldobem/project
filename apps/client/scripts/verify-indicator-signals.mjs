@@ -40,20 +40,70 @@ try {
   assert.equal(games.length, 14);
   const launchGame = async game => {
     await catalog();
-    const card = page.locator(".game-tile").filter({ hasText: game.title }).first();
-    await card.click();
+    await page.locator(`[data-game-id="${game.id}"]`).click();
     await page.getByRole("dialog", {name: game.title}).waitFor();
   };
-  const solve = async puzzle => {
-    if (puzzle.kind === "order") {
-      for (const id of puzzle.solution) await button(puzzle.tokens.find(t => t.id === id).label).click();
-    } else {
-      for (const {id, label} of puzzle.left) {
-        await button(label).click();
-        await button(puzzle.right.find(t => t.id === puzzle.solution[id]).label).click();
+  // Any subset of the portions whose weights add up to half the tray. The puzzle itself has no stored answer.
+  const half = (goods, target) => {
+    const sums = new Map([[0, []]]);
+    for (const good of goods) {
+      for (const [sum, ids] of [...sums]) {
+        const next = sum + good.weight;
+        if (next <= target && !sums.has(next)) sums.set(next, [...ids, good.id]);
       }
     }
+    return new Set(sums.get(target) ?? []);
+  };
+  const solve = async puzzle => {
+    switch (puzzle.kind) {
+      case "order":
+        for (const id of puzzle.solution) {
+          const token = puzzle.tokens.find(t => t.id === id);
+          await button(token.label).click();
+        }
+        break;
+      case "match":
+        for (const {id, label} of puzzle.left) {
+          await button(label).click();
+          const right = puzzle.right.find(t => t.id === puzzle.solution[id]);
+          await button(right.label).click();
+        }
+        break;
+      case "craft": {
+        const used = new Set();
+        for (const slot of puzzle.slots) {
+          const tile = puzzle.tiles.find(t => t.art?.kind === "tile" && t.art.shape === slot.solution && !used.has(t.id));
+          used.add(tile.id);
+          await page.locator(`[data-tile="${tile.id}"]`).click();
+          await page.locator(`[data-slot="${slot.id}"]`).click();
+        }
+        break;
+      }
+      case "deduce":
+        for (const [letterId, recipientId] of Object.entries(puzzle.solution)) {
+          await page.locator(`[data-letter="${letterId}"]`).click();
+          await page.locator(`[data-recipient="${recipientId}"]`).click();
+        }
+        break;
+      case "recall":
+        await button("Ver a sequência").click();
+        for (const id of puzzle.sequence) await page.locator(`.game-board--lanterns [data-lantern="${id}"]`).click();
+        break;
+      case "balance": {
+        const left = half(puzzle.goods, puzzle.target);
+        for (const good of puzzle.goods) {
+          await page.locator(`[data-good="${good.id}"]`).click();
+          await page.locator(`[data-pan="${left.has(good.id) ? "left" : "right"}"]`).click();
+        }
+        break;
+      }
+      case "mosaic":
+        for (const id of puzzle.solution) await page.locator(`[data-cell="${id}"]`).click();
+        break;
+    }
     await button("Conferir").click();
+    await page.getByText("Muito bem!", {exact: true}).waitFor();
+    await button("Voltar à Vila").click();
     await page.getByRole("dialog").waitFor({state: "detached"});
   };
   for (const game of games) {
@@ -62,16 +112,20 @@ try {
     await launchGame(game);
     await solve(game.puzzle);
   }
-  assert.deepEqual(await signals(), [], "free story games emitted a progress event on return or completion");
+  const free = await signals();
+  const playMission = (id) => id === "play-memory" || id.startsWith("minigame-");
+  const freeQuest = free.filter(([missionId]) => !playMission(missionId));
+  assert.ok(freeQuest.length === 0, `free story games emitted a quest event on return or completion: ${JSON.stringify(freeQuest)}`);
+  assert.equal(free.filter(([, eventId]) => eventId === "win").length, games.length);
   await page.evaluate(() => window.signalsProbe.mission());
   await solve(games.find(g => g.id === "treno-na-neve").puzzle);
-  assert.deepEqual(await signals(), [["b05-r1-07", "play-treno-na-neve"]]);
+  assert.deepEqual((await signals()).filter(([missionId]) => !playMission(missionId)), [["b05-r1-07", "play-treno-na-neve"]]);
 
   await page.evaluate(() => window.signalsProbe.mission());
   for (let attempt = 0; attempt < 3; attempt++) await button("Conferir").click();
   await button("Pular minijogo").click();
   await page.getByRole("dialog").waitFor({state: "detached"});
-  assert.deepEqual(await signals(), Array(2).fill(["b05-r1-07", "play-treno-na-neve"]));
+  assert.deepEqual((await signals()).filter(([missionId]) => !playMission(missionId)), Array(2).fill(["b05-r1-07", "play-treno-na-neve"]));
 
   for (const occupant of ["A", "A", "B"]) {
     await page.evaluate(id => window.signalsProbe.house(id), occupant);
@@ -104,11 +158,12 @@ try {
     for (const index of indexes) await cards.nth(index).click();
     await page.waitForFunction(() => !document.querySelector(".card--up:not(.card--ok)"));
   }
-  await page.getByText(/Muito bem! Você encontrou todos os pares/).waitFor();
-  assert.deepEqual((await signals()).filter(([kind]) => kind === "play-memory"), [["play-memory","win"]]);
+  await page.getByText(/Jogo da Memória concluído/).waitFor();
+  assert.deepEqual((await signals()).filter(([kind]) => kind === "play-memory"), [["play-memory", "win"], ["play-memory", "win-calma"]]);
   assert.deepEqual(errors, []);
-  console.log(JSON.stringify({freeStoryGames: games.map(g => g.id), freeStoryWins: 9, freeStoryProgressCalls: 0,
-    questWinAndSkipSignals: (await signals()).slice(0, 2), houseOpens: 3, distinctLotProgressKeys: 1, memoryAbandons: 3, memoryWins: 1,
+  console.log(JSON.stringify({freeStoryGames: games.length, freeStoryWins: games.length, freeStoryQuestCalls: freeQuest.length,
+    questWinAndSkipSignals: (await signals()).filter(([missionId]) => missionId.startsWith("b05-")).slice(-2),
+    houseOpens: 3, distinctLotProgressKeys: 1, memoryAbandons: 3, memoryWins: 1,
     onlineHudConnections: 2, offlineHudCountVisible: false}));
 } finally {
   await browser?.close();

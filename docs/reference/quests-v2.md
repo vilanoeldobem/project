@@ -118,7 +118,7 @@ Lacunas conhecidas, registradas pelos livros e ainda sem código:
 
 Cada jogo tem um ponto no chão derivado de um lugar existente, deslocado da frente do lugar para que a ação do
 próprio lugar continue alcançável. O marcador é um anel de luz sem colisor; a ação contextual única do HUD abre o
-jogo. O P09 e o verificador leem a mesma tabela `minigame-sites.ts`. O catálogo mostra uma capa vetorial de cada jogo e o cartão inteiro abre a partida.
+jogo. O P09 e o verificador leem a mesma tabela `minigame-sites.ts`. O catálogo mostra uma capa vetorial de cada jogo, o cartão inteiro abre a partida e uma faixa de categorias acompanha a rolagem. Os tabuleiros da memória, das lanternas, da oficina, da balança e do mosaico mostram a própria mecânica em vez de uma lista de botões: cartas que viram, lanternas que acendem na ordem, peças e telhas com prévia, e pratos que recebem a porção escolhida.
 
 | Jogo | Lugar | Anfitrião | Categoria |
 |---|---|---|---|

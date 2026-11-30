@@ -7,7 +7,7 @@ import { cue, loadGameDifficulty, recordMinigamePlay, saveGameDifficulty } from 
 import { useVila } from "../game/store";
 import { GameSummary } from "./GameSummary";
 import { Icon } from "./icons";
-import { MemoryGlyph, MinigameArt, type MemorySymbolId } from "./MinigameArt";
+import { MemoryCardBack, MemoryGlyph, MinigameArt, type MemorySymbolId } from "./MinigameArt";
 import { Panel } from "./Panel";
 
 /** Memory game (P09; first minigame in doc 23, now one of the fifteen). Playing is free, never a donation. */
@@ -216,10 +216,17 @@ export function MemoryGame({
               <button
                 key={`${round}-${difficulty}-${i}`}
                 className={`card${up ? " card--up" : ""}${matched.has(i) ? " card--ok" : ""}`}
+                data-state={matched.has(i) ? "matched" : up ? "up" : "back"}
                 onClick={() => flip(i)}
                 aria-label={up ? s.label : "Carta virada"}
               >
-                {up ? <MemoryGlyph name={s.id} /> : ""}
+                <span className="card__inner" aria-hidden="true">
+                  <span className="card__face card__face--back"><MemoryCardBack /></span>
+                  <span className="card__face card__face--front"><MemoryGlyph name={s.id} /></span>
+                </span>
+                {matched.has(i) && (
+                  <span className="card__check" aria-hidden="true"><Icon name="check" /></span>
+                )}
               </button>
             );
           })}

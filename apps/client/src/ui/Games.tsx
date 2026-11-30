@@ -54,6 +54,11 @@ export function Games() {
   const progress = useVila((s) => s.progress);
   const won = MINIGAMES.filter((game) => progress.completed[game.playMissionId]).length;
   const challenge = MINIGAMES.filter((game) => progress.seen[`${game.playMissionId}:win-desafio`]).length;
+  const jumpTo = (category: MinigameCategory) => {
+    const target = document.getElementById(`game-group-${category}`);
+    target?.scrollIntoView({ block: "start" });
+    target?.focus({ preventScroll: true });
+  };
   return (
     <Panel board="P09" sheet icon={<Icon name="play" />} title="Minijogos da Vila" subtitle="Brincar">
       <div className="game-catalogue">
@@ -91,6 +96,21 @@ export function Games() {
           </div>
         </div>
 
+        <nav className="game-jump" aria-label="Ir para uma categoria de minijogos">
+          {GROUPS.map((group) => (
+            <button
+              key={group.category}
+              type="button"
+              data-category={group.category}
+              aria-controls={`game-group-${group.category}`}
+              onClick={() => jumpTo(group.category)}
+            >
+              <Icon name={CATEGORY_ICON[group.category]} className="game-icon" />
+              <span>{group.label}</span>
+            </button>
+          ))}
+        </nav>
+
         {GROUPS.map((group) => (
           <section
             key={group.category}
@@ -98,7 +118,7 @@ export function Games() {
             aria-labelledby={`game-group-${group.category}`}
           >
             <div className="game-group__head">
-              <h3 id={`game-group-${group.category}`}>{group.label}</h3>
+              <h3 id={`game-group-${group.category}`} tabIndex={-1}>{group.label}</h3>
               <span>{group.games.length} {group.games.length === 1 ? "jogo" : "jogos"}</span>
             </div>
             <div className="game-grid">

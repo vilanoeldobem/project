@@ -56,6 +56,9 @@ describe("the minigame catalogue (P09)", () => {
     expect(html).toContain("Primeira vitória vale +25 XP");
     expect((html.match(/data-game-id="/g) ?? []).length).toBe(15);
     expect((html.match(/class="game-tile__play"/g) ?? []).length).toBe(15);
+    expect(html).toContain('aria-label="Ir para uma categoria de minijogos"');
+    expect(html).toContain('class="game-jump"');
+    expect((html.match(/aria-controls="game-group-/g) ?? []).length).toBe(5);
   });
 
   it("says playing is free and no game has a timer", () => {

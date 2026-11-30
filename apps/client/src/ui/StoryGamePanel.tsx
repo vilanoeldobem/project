@@ -278,7 +278,7 @@ export function StoryGamePanel({
       ) : puzzle.kind === "match" ? (
         <MatchBoard puzzle={puzzle} pairs={pairs} setPairs={movePairs} selected={selected} setSelected={setSelected} frozen={frozen} />
       ) : puzzle.kind === "craft" ? (
-        <CraftBoard puzzle={puzzle} placements={placements} setPlacements={movePlacements} selected={selected} setSelected={setSelected} frozen={frozen} />
+        <CraftBoard puzzle={puzzle} placements={placements} setPlacements={movePlacements} selected={selected} setSelected={setSelected} frozen={frozen} attempts={attempts} />
       ) : puzzle.kind === "deduce" ? (
         <DeduceBoard puzzle={puzzle} pairs={pairs} setPairs={movePairs} selected={selected} setSelected={setSelected} frozen={frozen} />
       ) : puzzle.kind === "recall" ? (

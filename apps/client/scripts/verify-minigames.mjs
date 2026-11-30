@@ -43,6 +43,7 @@ await page.waitForTimeout(800);
 const dialog = await openCatalogue();
 const cards = dialog.locator(".game-grid .game-tile");
 if ((await cards.count()) !== 15) errors.push(`catalogue: expected 15 cards, got ${await cards.count()}`);
+if ((await dialog.locator(".game-jump button").count()) !== 5) errors.push("catalogue: the category jump is missing its five groups");
 for (const title of ["Jogo da Memória", "Sino Afinado", "Lanternas da Praça", "Balança da Feira", "Mosaico do Coreto"]) {
   if (!(await dialog.textContent())?.includes(title)) errors.push(`catalogue: missing ${title}`);
 }
@@ -51,6 +52,9 @@ for (const place of ["Oficina de Brinquedos", "Posto do Trenó", "Praça das Luz
 }
 if (!(await dialog.locator('[data-game-id="lanternas-da-praca"]').count())) errors.push("catalogue: card data-game-id missing");
 await page.screenshot({ path: `${out}minigames-1-catalogo.png` });
+await dialog.locator('.game-jump button[data-category="oficina"]').click();
+if (await page.evaluate(() => document.activeElement?.id) !== "game-group-oficina") errors.push("catalogue: the category jump did not focus its group");
+await page.evaluate(() => { const body = document.querySelector(".panel__body"); if (body) body.scrollTop = 0; });
 await closePanel();
 
 const sites = await page.evaluate(() => window.__vila.extra.minigameSites());
@@ -91,6 +95,21 @@ await game.getByRole("button", { name: "Jogar novamente" }).click();
 await page.waitForTimeout(300);
 if (!(await game.locator("[data-sequence]").count())) await game.getByRole("button", { name: "Ver a sequência" }).click();
 sequence = await game.locator("[data-sequence] [data-lantern]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-lantern")));
+for (const id of sequence.slice(0, 2)) await game.locator(`.game-board--lanterns [data-lantern="${id}"]`).click();
+await page.evaluate(() => {
+  const body = document.querySelector(".panel__body");
+  const sequence = document.querySelector("[data-sequence]");
+  if (body && sequence) body.scrollTop += sequence.getBoundingClientRect().top - body.getBoundingClientRect().top;
+});
+await page.waitForTimeout(120);
+const lanternLayout = await page.evaluate(() => {
+  const board = document.querySelector(".lantern-scene");
+  const foot = document.querySelector(".panel__foot");
+  return board && foot ? { boardBottom: board.getBoundingClientRect().bottom, footTop: foot.getBoundingClientRect().top } : null;
+});
+if (!lanternLayout || lanternLayout.boardBottom > lanternLayout.footTop + 1) errors.push("lanterns: the fixed footer covers the board");
+await page.screenshot({ path: `${out}minigames-11-lanternas.png` });
+await game.getByRole("button", { name: "Apagar" }).click();
 for (const id of sequence) await game.locator(`.game-board--lanterns [data-lantern="${id}"]`).click();
 await game.getByRole("button", { name: "Conferir" }).click();
 await game.getByText("A primeira vitória já está registrada.").waitFor({ timeout: 5000 }).catch(() => errors.push("lanterns: no already-received summary"));
@@ -109,6 +128,47 @@ await skipped.getByRole("button", { name: "Pular minijogo" }).click();
 await page.waitForTimeout(300);
 const afterSkip = await page.evaluate(() => window.__vila.progress());
 if (afterSkip.completed["minigame-oficina-dos-presentes"]) errors.push("skip: a skipped game completed its play mission");
+
+// The illustrated boards, each with a real control in use rather than a decorative screenshot. Reduced motion
+// also makes the software-rendered browser show the settled flip at once instead of a half-drawn transition.
+await page.emulateMedia({ reducedMotion: "reduce" });
+const memoryCatalogue = await openCatalogue();
+await memoryCatalogue.locator('[data-game-id="jogo-da-memoria"]').click();
+const memory = page.getByRole("dialog", { name: "Jogo da Memória" });
+await memory.waitFor({ timeout: 10000 });
+await memory.getByRole("button", { name: "Calma" }).click();
+const memoryCards = memory.getByRole("grid").getByRole("button");
+await memoryCards.nth(0).click();
+await page.waitForTimeout(380);
+await page.screenshot({ path: `${out}minigames-6-memoria.png` });
+await memory.getByRole("button", { name: "Fechar" }).click();
+
+const craftCatalogue = await openCatalogue();
+await craftCatalogue.locator('[data-game-id="oficina-dos-presentes"]').click();
+const craft = page.getByRole("dialog", { name: "Oficina dos Presentes" });
+await craft.waitFor({ timeout: 10000 });
+await craft.locator("[data-tile]").first().click();
+await page.waitForTimeout(260);
+await page.screenshot({ path: `${out}minigames-7-oficina.png` });
+await craft.getByRole("button", { name: "Fechar" }).click();
+
+const balanceCatalogue = await openCatalogue();
+await balanceCatalogue.locator('[data-game-id="balanca-da-feira"]').click();
+const balance = page.getByRole("dialog", { name: "Balança da Feira" });
+await balance.waitFor({ timeout: 10000 });
+await balance.locator("[data-good]").first().click();
+await page.waitForTimeout(260);
+await page.screenshot({ path: `${out}minigames-8-balanca.png` });
+await balance.getByRole("button", { name: "Fechar" }).click();
+
+const mosaicCatalogue = await openCatalogue();
+await mosaicCatalogue.locator('[data-game-id="mosaico-do-coreto"]').click();
+const mosaic = page.getByRole("dialog", { name: "Mosaico do Coreto" });
+await mosaic.waitFor({ timeout: 10000 });
+await mosaic.locator(".mosaic-tile:not([disabled])").first().click();
+await page.waitForTimeout(260);
+await page.screenshot({ path: `${out}minigames-9-mosaico.png` });
+await mosaic.getByRole("button", { name: "Fechar" }).click();
 
 // Phone: one column, bottom sheet, no sideways scroll in the catalogue or in a game. Close the desktop page
 // first so the software renderer has one canvas at a time.
@@ -129,7 +189,27 @@ await mobileCatalogue.locator('[data-game-id="lanternas-da-praca"]').click();
 const mobileGame = mobile.getByRole("dialog", { name: "Lanternas da Praça" });
 await mobileGame.waitFor({ timeout: 10000 });
 if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile game: the page scrolls sideways");
+await mobileGame.locator(".lantern-scene").evaluate((el) => el.scrollIntoView({ block: "center" }));
+await mobile.waitForTimeout(120);
+const boardLayout = await mobile.evaluate(() => {
+  const board = document.querySelector(".lantern-scene");
+  const foot = document.querySelector(".panel__foot");
+  if (!board || !foot) return null;
+  return { boardBottom: board.getBoundingClientRect().bottom, footTop: foot.getBoundingClientRect().top };
+});
+if (!boardLayout || boardLayout.boardBottom > boardLayout.footTop + 1) errors.push("mobile game: the fixed footer covers the board");
 await mobile.screenshot({ path: `${out}minigames-5-jogo-mobile.png` });
+await mobileGame.getByRole("button", { name: "Fechar" }).click();
+await mobile.getByRole("button", { name: "Jogar", exact: true }).first().click();
+const mobileCraftCatalogue = mobile.getByRole("dialog", { name: "Minijogos da Vila" });
+await mobileCraftCatalogue.waitFor({ timeout: 10000 });
+await mobileCraftCatalogue.locator('[data-game-id="oficina-dos-presentes"]').click();
+const mobileCraft = mobile.getByRole("dialog", { name: "Oficina dos Presentes" });
+await mobileCraft.waitFor({ timeout: 10000 });
+if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile craft: the page scrolls sideways");
+await mobileCraft.locator(".game-board--craft").evaluate((el) => el.scrollIntoView({ block: "center" }));
+await mobile.waitForTimeout(120);
+await mobile.screenshot({ path: `${out}minigames-10-oficina-mobile.png` });
 
 await browser.close();
 if (errors.length) {

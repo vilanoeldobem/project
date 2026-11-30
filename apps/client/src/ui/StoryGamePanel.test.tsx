@@ -48,6 +48,24 @@ describe("new village boards", () => {
   });
 });
 
+describe("illustrated boards", () => {
+  it("renders a real control for the lantern, workshop, balance and mosaic", () => {
+    const lanterns = renderToStaticMarkup(<StoryGamePanel gameId="lanternas-da-praca" />);
+    expect(lanterns).toContain("lantern-art");
+    expect(lanterns).toContain("data-lantern=");
+    const craft = renderToStaticMarkup(<StoryGamePanel gameId="oficina-dos-presentes" />);
+    expect(craft).toContain("data-tile=");
+    expect(craft).toContain("data-slot=");
+    const balance = renderToStaticMarkup(<StoryGamePanel gameId="balanca-da-feira" />);
+    expect(balance).toContain('data-pan="left"');
+    expect(balance).toContain('data-pan="right"');
+    expect(balance).toContain("data-good=");
+    const mosaic = renderToStaticMarkup(<StoryGamePanel gameId="mosaico-do-coreto" />);
+    expect(mosaic).toContain("mosaic-tile");
+    expect(mosaic).toContain("data-cell=");
+  });
+});
+
 describe("win summary", () => {
   it("shows the difficulty, the moves and the XP once", () => {
     const html = renderToStaticMarkup(

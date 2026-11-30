@@ -345,3 +345,43 @@ export function MemoryGlyph({ name }: { name: MemorySymbolId }) {
     </svg>
   );
 }
+
+/** The back of every memory card: one snow-star on the pine felt, never a blank button. */
+export function MemoryCardBack() {
+  return (
+    <svg className="memory-card-back" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity=".72">
+        <path d="M24 8v32M10 16l28 16M38 16 10 32" />
+        <path d="m24 15 4 4-4 4-4-4ZM24 33l4-4-4-4-4 4Z" opacity=".65" />
+      </g>
+      <circle cx="24" cy="24" r="4.5" fill="currentColor" opacity=".55" />
+    </svg>
+  );
+}
+
+const LANTERN_BODY = { 1: C.gold, 2: C.red, 3: C.leaf } as const;
+
+/** A hanging lantern for the recall board: the same body in three tones, dark when it is still. */
+export function LanternArt({ tone, lit = false, className }: { tone: 1 | 2 | 3; lit?: boolean; className?: string }) {
+  return (
+    <svg
+      className={`lantern-art${lit ? " is-lit" : ""}${className ? ` ${className}` : ""}`}
+      viewBox="0 0 64 100"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d="M32 2v10" stroke={C.pine} strokeWidth="2" strokeLinecap="round" />
+      <path d="M20 12h24l6 10H14Z" fill={C.pine} />
+      {lit && <circle cx="32" cy="48" r="29" fill={C.gold} opacity=".2" />}
+      <rect x="16" y="22" width="32" height="48" rx="7" fill={LANTERN_BODY[tone]} stroke={C.pine} strokeWidth="2.5" />
+      <rect x="23" y="30" width="18" height="30" rx="3" fill={lit ? C.gold2 : C.pine} opacity={lit ? 0.95 : 0.5} />
+      {lit && (
+        <g fill="none" stroke={C.cream} strokeWidth="1.8" strokeLinecap="round" opacity=".9">
+          <path d="M32 36v18M26 42h12M27 48h10" />
+        </g>
+      )}
+      <path d="M22 70h20M26 70v8M38 70v8M32 78v10" fill="none" stroke={C.pine} strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M24 88h16" fill="none" stroke={C.pine} strokeWidth="2.4" strokeLinecap="round" />
+    </svg>
+  );
+}
