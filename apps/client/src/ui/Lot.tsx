@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { lotNumber } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
-import { NGO_TAGS } from "@vila/shared/accounts/validate";
+import { NGO_SOCIAL_NETWORKS, NGO_TAGS, type NgoSocialLinks } from "@vila/shared/accounts/validate";
 import { formatBrl } from "@vila/shared/donations/contract";
 import { questState } from "@vila/shared/game/quests";
 import { useVila } from "../game/store";
@@ -47,7 +47,7 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
   const n = lotNumber(lotId);
   const accounts = useAccount((s) => s.enabled);
   const representative = useAccount((s) => s.user && !s.user.blocked && !s.user.deletionPending ? s.user.id : null);
-  const donations = useAccount((s) => s.donations);
+  const donations = useAccount((s) => s.donations || s.externalDonations);
   const actionConfigUnavailable = useAccount((s) => s.actionConfigUnavailable);
   const ngoId = info?.state === "published" ? (info.ngo_id ?? null) : null;
   /** `undefined` while loading, `null` when the read failed. */
@@ -101,8 +101,8 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
     setDonationError("");
     try {
       const result = actor ? await api.localRedirect(ngoId, actor) : await recordDonationRedirect(ngoId);
-      if (actor && (liveRecipient.current !== ngoId || useVila.getState().localActor?.() !== actor)) return;
-      if (result?.url) window.open(result.url, "_blank", "noopener,noreferrer");
+      if (liveRecipient.current !== ngoId || (actor && useVila.getState().localActor?.() !== actor)) return;
+      if (result?.url) window.location.assign(result.url);
       else setDonationError("O link desta ONG não está disponível agora.");
     } catch (e) {
       setDonationError(errorText(e));
@@ -132,15 +132,24 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
             <p className="note">A ONG ainda está preparando a apresentação da casinha.</p>
           ) : (
             <>
-              {(publicNgo?.summary ?? info.ngo_summary) && <p>{publicNgo?.summary ?? info.ngo_summary}</p>}
+              {(publicNgo?.summary ?? info.ngo_summary) && <p className="lead">{publicNgo?.summary ?? info.ngo_summary}</p>}
               {publicNgo?.description && <p>{publicNgo.description}</p>}
               {publicNgo?.city && <p><strong>Cidade de atuação</strong> · {publicNgo.city}</p>}
-              {publicNgo?.tags?.length ? <p><strong>Áreas de atuação</strong> · {publicNgo.tags.map(tag => NGO_TAGS[tag]).join(", ")}</p> : null}
+              {publicNgo?.tags?.length ? (
+                <>
+                  <h3>Áreas de atuação</h3>
+                  <ul className="ngo-house__tags">
+                    {publicNgo.tags.map(tag => <li key={tag}>{NGO_TAGS[tag]}</li>)}
+                  </ul>
+                </>
+              ) : null}
               {publicNgo?.projects?.length ? (
                 <>
                   <h3>Projetos</h3>
-                  <ul className="bullets">{publicNgo.projects.map((project, index) => (
-                    <li key={index}><strong>{project.title}</strong>{project.description && <p>{project.description}</p>}</li>
+                  <ul className="ngo-house__projects">{publicNgo.projects.map((project, index) => (
+                    <li key={index}>{project.description ? (
+                      <details><summary>{project.title}</summary><p>{project.description}</p></details>
+                    ) : <strong>{project.title}</strong>}</li>
                   ))}</ul>
                 </>
               ) : null}
@@ -149,6 +158,16 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
                   {publicNgo.website && <a className="btn" href={publicNgo.website} target="_blank" rel="noopener noreferrer">Site oficial da ONG</a>}
                   {publicNgo.contactEmail && <a className="btn" href={`mailto:${encodeURIComponent(publicNgo.contactEmail).replace("%40", "@")}`}>E-mail institucional</a>}
                 </div>
+              )}
+              {publicNgo?.socialLinks && Object.keys(publicNgo.socialLinks).length > 0 && (
+                <>
+                  <h3>Redes sociais</h3>
+                  <div className="actions">
+                    {(Object.entries(publicNgo.socialLinks) as Array<[keyof NgoSocialLinks, string]>).map(([network, url]) => (
+                      <a key={network} className="btn btn--small" href={url} target="_blank" rel="noopener noreferrer">{NGO_SOCIAL_NETWORKS[network]}</a>
+                    ))}
+                  </div>
+                </>
               )}
             </>
           )}
@@ -188,7 +207,7 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
               <>
                 <DonationStats donations={donationInfo.confirmedDonations} cents={donationInfo.confirmedAmountCents} />
                 <button className="btn btn--primary" disabled={opening} onClick={() => void openExternal()}>
-                  {opening ? "Abrindo…" : "Abrir página de pagamento da ONG"}
+                  {opening ? "Abrindo…" : "Doar para esta ONG"}
                 </button>
                 <p className="note">
                   O pagamento ocorre no meio próprio da ONG. Redirecionamentos não geram crédito automático de doação nem de Título sem
@@ -198,15 +217,18 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
             ) : (
               <>
                 <DonationStats donations={donationInfo.confirmedDonations} cents={donationInfo.confirmedAmountCents} />
-                <PixDonation
-                  targetKind="ngo"
-                  lotId={lotId}
-                  ngoId={ngoId}
-                  recipientName={donationInfo.name}
-                  ngoPercentBps={donationInfo.ngoPercentBps}
-                  fixedFeeCents={donationInfo.fixedFeeCents}
-                  minAmountCents={donationInfo.minAmountCents}
-                />
+                <details key={ngoId} className="ngo-house__pix">
+                  <summary className="btn btn--primary">Doar para esta ONG</summary>
+                  <PixDonation
+                    targetKind="ngo"
+                    lotId={lotId}
+                    ngoId={ngoId}
+                    recipientName={donationInfo.name}
+                    ngoPercentBps={donationInfo.ngoPercentBps}
+                    fixedFeeCents={donationInfo.fixedFeeCents}
+                    minAmountCents={donationInfo.minAmountCents}
+                  />
+                </details>
               </>
             )
           ) : (
@@ -214,7 +236,7 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
               <button className="btn btn--primary" disabled>
                 Doar para esta ONG
               </button>
-              <p className="note">Pagamento ainda não habilitado (PEN-006).</p>
+              <p className="note">Pagamento ainda não habilitado.</p>
             </>
           )}
           {donationError && (
@@ -224,11 +246,7 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
           )}
           <p className="note">Doar é voluntário. Jogar nunca é uma doação.</p>
         </SheetSection>
-        <SheetSection n={withPhotos ? 4 : 3} icon="🎮" title="Jogue gratuitamente">
-          <button className="btn btn--primary" onClick={() => open({ kind: "memory" })}>
-            Jogar gratuitamente
-          </button>
-        </SheetSection>
+        <button className="btn btn--small" onClick={() => open({ kind: "memory" })}>Jogar gratuitamente</button>
         {info.ngo_id && <LotModeration ngoId={info.ngo_id} name={info.ngo_name} onChanged={onChanged} />}
       </Panel>
     );

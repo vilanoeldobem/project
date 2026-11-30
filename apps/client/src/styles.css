@@ -359,6 +359,14 @@ kbd {
 .map-swatch[data-state="park"] { background: #7fb08a; border-radius: 3px; }
 .map-swatch[data-state="unknown"] { background: #cfc6b4; }
 
+.ngo-house__tags, .ngo-house__projects { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; }
+.ngo-house__tags li { padding: 4px 10px; border-radius: 999px; background: var(--cream-2); font-weight: 800; }
+.ngo-house__projects { flex-direction: column; }
+.ngo-house__projects li { padding: 9px 12px; border: 1px solid var(--sheet-line); border-radius: 10px; background: var(--cream-2); }
+.ngo-house__projects summary { cursor: pointer; font-weight: 800; }
+.ngo-house__projects p { margin-bottom: 0; }
+.ngo-house__pix[open] > summary { margin-bottom: 10px; }
+
 /* Donor badges (P15). */
 .mission-level { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; }
 .mission-level > span:not(.sheet-progress) { justify-self: end; color: var(--ink-2); font-weight: 800; }

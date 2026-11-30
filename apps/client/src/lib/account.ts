@@ -75,6 +75,7 @@ export const api = {
       withdrawal?: boolean;
       moderation?: Partial<ModerationConfig>;
       donations?: boolean;
+      externalDonations?: boolean;
       localAccountActions?: boolean;
       stagingAccountActions?: boolean;
     }>("GET", "/config", undefined, {}, accountActionFlag() ? AbortSignal.timeout(5000) : undefined),
@@ -142,6 +143,7 @@ interface AccountState {
   presenceModeration: boolean;
   /** Donations turned on by the API (`/config`, IMPL-0023, PROPOSTA); the donation panels stay disabled when false. */
   donations: boolean;
+  externalDonations: boolean;
   user: Me | null;
   ready: boolean;
   configReady: boolean;
@@ -158,6 +160,7 @@ export const useAccount = create<AccountState>((set) => ({
   withdrawal: false,
   presenceModeration: false,
   donations: false,
+  externalDonations: false,
   user: null,
   ready: false,
   configReady: false,
@@ -511,7 +514,7 @@ async function readStartup() {
       throw new ApiError(503, "unknown");
     }
     configRead = true;
-    const { accounts, files, withdrawal, moderation, donations } = config;
+    const { accounts, files, withdrawal, moderation, donations, externalDonations } = config;
     const requireAccount = actionFlag && config[actionFlag] === true && (actionFlag !== "stagingAccountActions" || accounts === true);
     if (useAccount.getState().actionConfigUnavailable) {
       const vila = useVila.getState();
@@ -532,6 +535,7 @@ async function readStartup() {
       presenceModeration: accounts && moderation?.presence === true,
       // Public donation information remains available independently of authenticated Pix issuance.
       donations: donations === true,
+      externalDonations: externalDonations === true,
     });
     if ((!accounts || !donations) && discardUnsentDrafts()) {
       useVila.getState().notify("A emissão de Pix está indisponível. Você pode continuar explorando a Vila.");

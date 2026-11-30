@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { type Application, lotNumber, STATUS_LABEL } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 import { fileErrorText, type ApplicationFile, type FileCheck } from "@vila/shared/accounts/files";
-import { APPLICATION_STEP, formatBrDate, maskBrDate, NGO_SOCIAL_NETWORKS, NGO_TAGS, parseBrDate, type NgoApplication, type NgoSocialLinks, validateApplication } from "@vila/shared/accounts/validate";
+import { APPLICATION_STEP, formatBrDate, maskBrDate, NGO_TAGS, parseBrDate, type NgoApplication, validateApplication } from "@vila/shared/accounts/validate";
 import { LOTS } from "@vila/shared/game/world";
 
 import { mapDots } from "../game/map";
@@ -22,11 +22,11 @@ import { checkUpload, fileAccept, fileHint } from "../lib/files";
 import { Field } from "./Account";
 import { ApplicationFiles } from "./ApplicationFiles";
 import { VillageMap } from "./MapPanel";
-import { NgoPresentationFields } from "./NgoPresentationFields";
+import { NgoPresentationFields, NgoSocialLinksFields } from "./NgoPresentationFields";
 import { Panel, Status } from "./Panel";
 import { SheetFlow, SheetSection, SheetSteps } from "./sheet";
 
-const STEPS = ["Dados da organização", "Documentos e comprovações", "Resumo para análise", "Revisão e envio"] as const;
+const STEPS = ["Dados da organização", "Documentos e comprovações", "Apresentação pública", "Revisão e envio"] as const;
 
 const EMPTY: NgoApplication = {
   name: "",
@@ -47,6 +47,7 @@ export function initialApplication(app: Application | null, lotId?: string): Ngo
   const base = app ?? { ...EMPTY, lotId: lotId ?? "" };
   return {
     ...base,
+    publishPresentationOnApproval: true,
     paymentMethod: app?.ngoPayment?.method ?? app?.paymentMethod ?? "abacatepay",
     donationUrl: app?.ngoPayment?.donationUrl ?? app?.donationUrl ?? "",
   };
@@ -76,6 +77,14 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
     if (!user || blocked) return;
     load().catch((e) => setError(errorText(e)));
   }, [user, blocked, load]);
+  const waitingReview = app?.status === "submitted" || app?.status === "under_review";
+  useEffect(() => {
+    if (!user || blocked || !waitingReview) return;
+    const interval = window.setInterval(() => {
+      if (!document.hidden) void load().catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [user, blocked, waitingReview, load]);
 
   if (!user)
     return (
@@ -367,19 +376,10 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
                 autoComplete="off"
               />
             </Field>
-            <Field label="Cidade da sede *" error={shown.city} hint="Usada na análise da candidatura; não aparece no perfil público.">
+            <Field label="Cidade da sede *" error={shown.city}>
               <input value={form.city} onChange={(e) => set("city", e.target.value)} maxLength={60} />
             </Field>
-            <fieldset className="checks">
-              <legend>Redes sociais (opcionais)</legend>
-              {(Object.keys(NGO_SOCIAL_NETWORKS) as Array<keyof NgoSocialLinks>).map((network) => (
-                <Field key={network} label={NGO_SOCIAL_NETWORKS[network]}>
-                  <input type="url" maxLength={500} value={form.socialLinks?.[network] ?? ""}
-                    onChange={(e) => set("socialLinks", { ...form.socialLinks, [network]: e.target.value })} />
-                </Field>
-              ))}
-              {shown.socialLinks && <span className="field__error" role="alert">{shown.socialLinks}</span>}
-            </fieldset>
+            <NgoSocialLinksFields links={form.socialLinks} error={shown.socialLinks} onChange={(links) => set("socialLinks", links)} />
           </>
         )}
         {step === 2 && (
@@ -466,8 +466,8 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
         )}
         {step === 3 && (
           <>
-            <p className="note">A equipe usa estes dados para analisar a candidatura. Após a aprovação, você poderá revisar e publicar a apresentação da casinha.</p>
-            <NgoPresentationFields value={form} errors={shown} onChange={patch => setForm(current => ({ ...current, ...patch }))} summaryLabel="Resumo para análise *" />
+            <p className="note">Após a aprovação, a cidade, as redes sociais e a apresentação abaixo aparecem na casinha da ONG.</p>
+            <NgoPresentationFields value={form} errors={shown} onChange={patch => setForm(current => ({ ...current, ...patch }))} summaryLabel="Resumo público *" />
           </>
         )}
         {step === 4 && (
@@ -519,7 +519,7 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
               <dt>Comprovação de recebimento</dt>
               <dd>{form.fundsConfirmation}</dd>
             </dl>
-            <p className="note">Depois do envio: análise administrativa. A casa só é publicada na Vila se a candidatura for aprovada.</p>
+            <p className="note">Ao enviar, você autoriza a publicação da apresentação e das redes sociais na casinha se a candidatura for aprovada.</p>
           </>
         )}
         {error && <p className="form__error" role="alert">{error}</p>}

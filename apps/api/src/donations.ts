@@ -152,6 +152,10 @@ const PUBLISHED_NGO = `SELECT n.id, n.name FROM ngos n JOIN lots l ON l.ngo_id =
 
 const readSettings = (env: Env): Promise<SettingsRow | null> => env.DB!.prepare(SETTINGS_QUERY).first<SettingsRow>();
 const readPayment = (env: Env, ngoId: string): Promise<PaymentRow | null> => env.DB!.prepare(PAYMENT_QUERY).bind(ngoId).first<PaymentRow>();
+const approvedCheckout = (payment: PaymentRow | null) =>
+  payment?.payment_method === "external_link" && payment.link_validated === 1
+    ? validateExternalDonationUrl(payment.donation_url).url
+    : null;
 const readDonation = (env: Env, id: string): Promise<DonationRow | null> => env.DB!.prepare(DONATION_QUERY).bind(id).first<DonationRow>();
 
 /** The configured split, defaulting only when there is no row yet (the FKs and CHECKs keep the rest valid). */
@@ -234,7 +238,7 @@ export async function getDonationConfig(env: Env): Promise<Response> {
 }
 
 export async function getNgoDonationInfo(env: Env, id: string): Promise<Response> {
-  requireDonations(env);
+  if (env.NGO_EXTERNAL_DONATIONS_ENABLED !== "true") requireDonations(env);
   if (!env.DB) throw new HttpError(503, "db_unavailable");
   if (!UUID.test(id)) throw new HttpError(404, "not_found");
   const ngo = await env.DB.prepare(PUBLISHED_NGO).bind(id).first<{ id: string; name: string }>();
@@ -249,7 +253,7 @@ export async function getNgoDonationInfo(env: Env, id: string): Promise<Response
       ngoId: id,
       name: ngo.name,
       method,
-      enabled: method === "external_link" ? Boolean(payment?.link_validated && payment.donation_url) : Boolean(payment?.sub_account_id),
+      enabled: method === "external_link" ? Boolean(approvedCheckout(payment)) : env.DONATIONS_ENABLED === "true" && Boolean(payment?.sub_account_id),
       ...splitOf(payment),
       minAmountCents: MIN_DONATION_CENTS,
       confirmedDonations: stats?.n ?? 0,
@@ -705,7 +709,7 @@ export async function simulateDonation(request: Request, env: Env, id: string): 
 }
 
 export async function recordRedirect(request: Request, env: Env): Promise<Response> {
-  requireDonations(env);
+  if (env.NGO_EXTERNAL_DONATIONS_ENABLED !== "true") requireDonations(env);
   assertAllowedOrigin(request, env);
   if (!env.DB) throw new HttpError(503, "db_unavailable");
   const body = await readJson(request, 2_000);
@@ -716,14 +720,16 @@ export async function recordRedirect(request: Request, env: Env): Promise<Respon
   if (rehearsal && user) assertAccount(body, user);
   const ngo = await env.DB.prepare(PUBLISHED_NGO).bind(body.ngoId).first<{ id: string; name: string }>();
   if (!ngo) throw new HttpError(404, "not_found");
-  const payment = await readPayment(env, ngo.id);
-  if (payment?.payment_method !== "external_link" || payment.link_validated !== 1 || !payment.donation_url)
-    throw new HttpError(409, "ngo_payment_not_configured");
-  await env.DB.prepare("INSERT INTO donation_redirects (id, ngo_id, user_id, target_url) VALUES (?, ?, ?, ?)")
-    .bind(newId(), ngo.id, user?.id ?? null, payment.donation_url)
+  const checkout = approvedCheckout(await readPayment(env, ngo.id));
+  if (!checkout) throw new HttpError(409, "ngo_payment_not_configured");
+  const sent = await env.DB.prepare(`INSERT INTO donation_redirects (id, ngo_id, user_id, target_url)
+    SELECT ?, ?, ?, ? WHERE EXISTS (${PUBLISHED_NGO})
+      AND EXISTS (SELECT 1 FROM ngo_payment_configs WHERE ngo_id=? AND payment_method='external_link' AND link_validated=1 AND donation_url=?)`)
+    .bind(newId(), ngo.id, user?.id ?? null, checkout, ngo.id, ngo.id, checkout)
     .run();
+  if (!sent.meta.changes) throw new HttpError(409, "ngo_payment_not_configured");
   // The click is logged; the payment happens outside the Vila and credits nothing by itself.
-  return json({ url: payment.donation_url, tracked: true, titleCredit: "none" }, { headers: NO_STORE });
+  return json({ url: checkout, tracked: true, titleCredit: "none" }, { headers: NO_STORE });
 }
 
 /** The status the webhook event asks for; null when the event is not about a donation we track. */

@@ -154,6 +154,7 @@ export interface EligibilityChecks {
   activeCnpj: boolean;
   oneYear: boolean;
   fundsConfirmable: boolean;
+  externalDonationUrl?: string;
 }
 
 /** Row of `GET /admin/audit`. */

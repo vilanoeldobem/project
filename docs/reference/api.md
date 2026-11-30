@@ -521,13 +521,14 @@ vazio enquanto o envio estiver desligado).
 | | `city` | 2 a 60 caracteres |
 | 2. Documentos e comprovações | `declarations` | `{activeCnpj, oneYear, fundsConfirmable}`, os três `true` (os três critérios do DEC-015) |
 | | `fundsConfirmation` | como os recursos podem ser confirmados, 20 a 1000 caracteres |
-| 1. Dados da organização | `socialLinks` | opcional, objeto com URLs HTTPS públicas para `instagram`, `facebook`, `tiktok`, `youtube` e `linkedin`. Visível ao responsável e à administração. |
+| 1. Dados da organização | `socialLinks` | opcional, objeto com URLs HTTPS públicas para `instagram`, `facebook`, `tiktok`, `youtube` e `linkedin`. Visível durante a análise e na casinha após a publicação. |
 | | `paymentMethod`, `donationUrl` | A ONG escolhe `abacatepay` (padrão) ou `external_link`. O link HTTPS público é obrigatório na segunda opção. A preferência fica disponível na candidatura privada e no detalhe administrativo, inclusive com `/config.donations` desligado. Um reenvio sem escolha explícita preserva a rota já salva. O recebimento continua sujeito à configuração e conferência da administração. |
 | 3. Resumo para análise | `summary` | 20 a 280 caracteres para avaliação da candidatura |
 | | `description` | 50 a 2000 caracteres |
 | | `tags` | 1 a 4 de `children`, `elderly`, `animals`, `education`, `health`, `food`, `housing`, `environment`, `culture`, `sport`, `disability`, `women` (DEC-028; lista **PROPOSTA**) |
 | | `projects` | até 20 (`[{title, description}]`, título 3–80, descrição até 400; acima do limite retorna erro no campo) |
 | 4. Revisão e envio | `lotId` | ID escolhido no mapa ou na lista de terrenos da praça e dos anéis. Deve estar em estado `available` ou pertencer à candidatura. A reserva acontece no envio. |
+| | `publishPresentationOnApproval` | `true` no formulário que apresenta a autorização de publicação. A aprovação publica a apresentação, o terreno e os links sociais juntos. Candidaturas antigas mantêm o fluxo de publicação pelo responsável. |
 
 O CNPJ é numérico. A AbacatePay, que cria as subcontas de doação, não documenta o formato alfanumérico em vigor
 desde julho de 2026 (IN RFB 2.229/2024, 12 caracteres alfanuméricos + 2 dígitos); até o provedor confirmar o
@@ -668,7 +669,7 @@ O perfil textual público degrada para `photos: []` se não houver bucket/tabela
 
 | Rota | Contrato |
 |---|---|
-| `GET /ngos/:id` | `{ngo: {id, name, summary, description, tags, projects, lotId, photos, profilePending?, city?, website?, contactEmail?}}` |
+| `GET /ngos/:id` | `{ngo: {id, name, summary, description, tags, projects, lotId, photos, profilePending?, city?, website?, contactEmail?, socialLinks?}}` |
 | `GET /ngo/public-profile` | `{profile: {ngoId, lotId, organizationName, revision, fields}}` para a conta responsável pela ONG aprovada com terreno publicado |
 | `POST /ngo/public-profile` | `accountId`, `ngoId`, `revision` e os campos públicos. Retorna `{profile}` com a revisão atualizada |
 | `POST /ngo/photos?ngoId=:id&position=0` | bytes crus PNG/JPEG, `Content-Type`, `X-Vila-Account`, `X-Vila-Caption: encodeURIComponent(legenda)`; `201 {photo}` pendente |
@@ -684,6 +685,7 @@ O perfil textual público degrada para `photos: []` se não houver bucket/tabela
 O perfil público retorna `404` sem a associação publicada, mesmo que `requested_lot_id` exista. O JSON inclui apenas
 os campos públicos e os projetos `{title, description}`. CNPJ, e-mail de login, declarações, documentos, parecer,
 revisão e chave R2 ficam nas rotas autorizadas da candidatura. `photos` é `[]` com a galeria desligada.
+No formulário com autorização de publicação, a aprovação grava esses dados públicos na mesma transação que publica o terreno.
 Quando ligada, a lista contém apenas `{id, url, caption, position}` aprovados,
 ordenados por posição e id. O perfil usa `no-store`; logo e fotos públicos usam `no-cache` com ETag. A API
 revalida a associação e a aprovação antes de responder `304`, sem abrir o corpo quando o ETag corresponde.
@@ -861,6 +863,9 @@ Depende da migration 0011 e, para emitir Pix ou usar as rotas administrativas, d
 provedor e Título — segue PENDENTE (PEN-004, PEN-006, PEN-026): o código não decide tarifas, repasses nem a regra
 do Título para links externos. Nenhuma doação é concluída sem confirmação do provedor (ou de um comprovante
 conferido por admin, no caso do link próprio).
+As rotas de consulta de recebimento da ONG e redirecionamento de checkout próprio também podem ser ligadas com
+`NGO_EXTERNAL_DONATIONS_ENABLED`. O checkout exige ONG aprovada, terreno publicado e link conferido pela administração.
+Na aprovação de candidatura com publicação automática, a equipe confirma a URL exata em `checks.externalDonationUrl`.
 
 Rotas (valores sempre em **centavos** inteiros; mínimo R$ 2,00, máximo R$ 50.000,00 por Pix):
 

@@ -198,18 +198,24 @@ export function Review({
   /** The admin confirmed that a withdrawal cannot be undone here. */
   const [understood, setUnderstood] = useState(false);
   const [checks, setChecks] = useState({ cnpj: false, year: false, funds: false });
+  const [checkedCheckout, setCheckedCheckout] = useState("");
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const a = d.application;
+  const checkout = a.publishPresentationOnApproval && a.paymentMethod === "external_link" ? a.donationUrl ?? "" : null;
+  const checkoutVerified = Boolean(checkout && checkedCheckout === checkout);
   const deleting = d.applicant?.deletionPending === true;
   const decide = async (action: ReviewAction) => {
     setBusy(true);
     setError("");
     setFieldError("");
     setDone("");
-    const result = await sendDecision(api, id, d, action, note, { activeCnpj: checks.cnpj, oneYear: checks.year, fundsConfirmable: checks.funds });
+    const result = await sendDecision(api, id, d, action, note, {
+      activeCnpj: checks.cnpj, oneYear: checks.year, fundsConfirmable: checks.funds,
+      ...(checkoutVerified && checkout ? { externalDonationUrl: checkout } : {}),
+    });
     if (result.ok) {
       onDetail(result.detail);
       setNote("");
@@ -220,6 +226,7 @@ export function Review({
       if (result.stale) {
         onDetail(result.detail);
         setChecks({ cnpj: false, year: false, funds: false });
+        setCheckedCheckout("");
       }
       setFieldError((result.error as { fields?: Record<string, string> }).fields?.note ?? "");
       setError(errorText(result.error));
@@ -247,7 +254,7 @@ export function Review({
     setBusy(false);
   };
   const open = a.status === "submitted" || a.status === "under_review";
-  const verified = checks.cnpj && checks.year && checks.funds;
+  const verified = checks.cnpj && checks.year && checks.funds && (checkout === null || checkoutVerified);
   return (
     <>
       <p className="detail__meta">
@@ -337,6 +344,13 @@ export function Review({
         ))}
         <p className="muted">Ao aprovar, as três confirmações ficam registradas no histórico da decisão.</p>
       </fieldset>
+      {open && checkout !== null && (
+        <label className="check">
+          <input type="checkbox" disabled={deleting || !checkout} checked={checkoutVerified}
+            onChange={(event) => setCheckedCheckout(event.target.checked ? checkout : "")} />
+          Conferi que o checkout informado recebe doações para esta ONG.
+        </label>
+      )}
       {(open || a.status === "changes_requested") && (
         <>
           <Field label="Mensagem para a organização (obrigatória para pedir ajustes ou não aprovar)" error={fieldError}>

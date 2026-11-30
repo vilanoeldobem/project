@@ -32,6 +32,7 @@ export interface NgoRow {
   description: string;
   funds_confirmation: string;
   social_links?: string;
+  publish_presentation_on_approval?: number;
   declarations: string;
   tags: string;
   projects: string;
@@ -63,6 +64,7 @@ export const applicationView = (r: NgoRow) => ({
   description: r.description,
   fundsConfirmation: r.funds_confirmation,
   ...(r.social_links && r.social_links !== "{}" ? { socialLinks: JSON.parse(r.social_links) as NgoApplication["socialLinks"] } : {}),
+  ...(r.publish_presentation_on_approval === 1 ? { publishPresentationOnApproval: true as const } : {}),
   declarations: JSON.parse(r.declarations ?? "{}") as NgoApplication["declarations"],
   tags: JSON.parse(r.tags ?? "[]") as string[],
   projects: JSON.parse(r.projects ?? "[]") as NgoApplication["projects"],
@@ -211,6 +213,10 @@ export async function submitApplication(request: Request, env: Env, today = new 
     statements.push(
       db.prepare(`UPDATE ngos SET social_links = ? WHERE ${applied}`).bind(JSON.stringify(value.socialLinks), ...appliedParams)
     );
+  }
+  if (value.publishPresentationOnApproval || current?.publish_presentation_on_approval === 1) {
+    statements.push(db.prepare(`UPDATE ngos SET publish_presentation_on_approval = ? WHERE ${applied}`)
+      .bind(value.publishPresentationOnApproval ? 1 : 0, ...appliedParams));
   }
   // Save the requested method for review even when the payment routes are disabled.
   if (donationsEnabled || body.paymentMethod !== undefined) {

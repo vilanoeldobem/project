@@ -1,4 +1,5 @@
 import { beforeEach, expect, it } from "vitest";
+import type { NgoApplication } from "@vila/shared/accounts/validate";
 
 import { createD1 } from "../test/d1.mjs";
 import { handleApi, type Env } from "./api";
@@ -39,7 +40,7 @@ const call = (path: string, user?: string, body?: object) => handleApi(new Reque
   body: body ? JSON.stringify(body) : undefined,
 }), env);
 
-async function submit(overrides: Partial<typeof application> = {}) {
+async function submit(overrides: Partial<NgoApplication> = {}) {
   const response = await call("/ngo/application", "owner", { ...application, ...overrides, accountId: "owner" });
   expect(response.status).toBe(201);
   return (await response.json() as { application: { id: string; revision: number } }).application;
@@ -53,6 +54,43 @@ async function approve({ id, revision }: Awaited<ReturnType<typeof submit>>) {
 const publicProfile = async (id: string) => (await call(`/ngos/${id}`)).json();
 const publish = (ngoId: string, revision: number, overrides: object = {}, user = "owner") =>
   call("/ngo/public-profile", user, { ...fields, ngoId, revision, accountId: user, ...overrides });
+
+it("publishes the approved application and its verified external checkout while Pix is off", async () => {
+  env.NGO_EXTERNAL_DONATIONS_ENABLED = "true";
+  const socialLinks = { instagram: "https://instagram.example/ong-teste" };
+  const donationUrl = "https://checkout.example/ong-teste";
+  const entry = await submit({ publishPresentationOnApproval: true, socialLinks, paymentMethod: "external_link", donationUrl });
+  const path = `/admin/applications/${entry.id}/decision`;
+  const review = { accountId: "admin", action: "approve", revision: entry.revision };
+  expect((await call(`/ngos/${entry.id}`)).status).toBe(404);
+  expect((await call(path, "admin", { ...review, checks })).status).toBe(400);
+  expect((await call(path, "admin", { ...review, checks: { ...checks, externalDonationUrl: "https://checkout.example/outro" } })).status).toBe(400);
+  expect((await call(path, "admin", { ...review, checks: { ...checks, externalDonationUrl: donationUrl } })).status).toBe(200);
+  const snapshot = await publicProfile(entry.id);
+  expect(snapshot).toMatchObject({ ngo: {
+    id: entry.id, summary: application.summary, description: application.description, tags: application.tags,
+    projects: application.projects, city: application.city, socialLinks, lotId: application.lotId,
+  } });
+  expect(snapshot).not.toHaveProperty("ngo.profilePending");
+  for (const field of ["cnpj", "fundsConfirmation", "donationUrl", "declarations", "files"]) expect(snapshot).not.toHaveProperty(`ngo.${field}`);
+  expect(await (await call("/lots")).json()).toMatchObject({ lots: expect.arrayContaining([
+    expect.objectContaining({ id: application.lotId, state: "published", ngo_id: entry.id, ngo_summary: application.summary }),
+  ]) });
+  expect(await (await call(`/ngos/${entry.id}/donation-info`)).json()).toMatchObject({ method: "external_link", enabled: true });
+  expect(await (await call("/donations/redirect", undefined, { ngoId: entry.id })).json()).toMatchObject({ url: donationUrl, tracked: true });
+  expect((await call("/donations/pix", "owner", { ngoId: entry.id })).status).toBe(404);
+  expect(await (await call("/ngo/public-profile", "owner")).json()).toMatchObject({ profile: { revision: 1, fields: { socialLinks } } });
+});
+
+it("publishes a Pix applicant without enabling payments before the sub-account is ready", async () => {
+  env.DONATIONS_ENABLED = "true";
+  const entry = await submit({ publishPresentationOnApproval: true, paymentMethod: "abacatepay" });
+  await approve(entry);
+  expect(await publicProfile(entry.id)).toMatchObject({ ngo: { summary: application.summary } });
+  expect(await (await call(`/ngos/${entry.id}/donation-info`)).json()).toMatchObject({ method: "abacatepay", enabled: false });
+  await db.prepare("UPDATE ngo_payment_configs SET sub_account_id=? WHERE ngo_id=?").bind("sacc_teste", entry.id).run();
+  expect(await (await call(`/ngos/${entry.id}/donation-info`)).json()).toMatchObject({ method: "abacatepay", enabled: true });
+});
 
 it("carries 20 projects from the application through public publication and rejects a 21st", async () => {
   const projects = Array.from({ length: 20 }, (_, i) => ({

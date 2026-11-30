@@ -61,5 +61,6 @@ export async function publicNgo(env: Env, id: string): Promise<Response> {
     tags: profile?.tags ?? tags, projects: profile?.projects ?? projects, lotId: row.lotId, photos: await publicPhotos(env, id),
     ...(!legacy && !profile ? { profilePending: true } : {}),
     ...(profile ? { city: profile.city, website: profile.website || null, contactEmail: profile.contactEmail || null } : {}),
+    ...(profile?.socialLinks && Object.keys(profile.socialLinks).length ? { socialLinks: profile.socialLinks } : {}),
   } }, { headers: NO_STORE });
 }

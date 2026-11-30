@@ -1,8 +1,28 @@
-import { MAX_NGO_PROJECTS, NGO_TAGS, type Errors, type NgoApplication, type NgoTag } from "@vila/shared/accounts/validate";
+import { MAX_NGO_PROJECTS, NGO_SOCIAL_NETWORKS, NGO_TAGS, type Errors, type NgoApplication, type NgoSocialLinks, type NgoTag } from "@vila/shared/accounts/validate";
 
 import { Field } from "./Account";
 
 type Presentation = Pick<NgoApplication, "summary" | "description" | "tags" | "projects">;
+
+export function NgoSocialLinksFields({ links, error, onChange, disabled }: {
+  links?: NgoSocialLinks;
+  error?: string;
+  onChange: (links: NgoSocialLinks) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <fieldset className="checks" disabled={disabled}>
+      <legend>Redes sociais (opcionais)</legend>
+      {(Object.keys(NGO_SOCIAL_NETWORKS) as Array<keyof NgoSocialLinks>).map((network) => (
+        <Field key={network} label={NGO_SOCIAL_NETWORKS[network]}>
+          <input type="url" maxLength={500} value={links?.[network] ?? ""}
+            onChange={(event) => onChange({ ...links, [network]: event.target.value })} />
+        </Field>
+      ))}
+      {error && <span className="field__error" role="alert">{error}</span>}
+    </fieldset>
+  );
+}
 
 export function NgoPresentationFields({ value, errors, onChange, summaryLabel, disabled }: {
   value: Presentation;
