@@ -7,10 +7,20 @@ import { cue, loadGameDifficulty, recordMinigamePlay, saveGameDifficulty } from 
 import { useVila } from "../game/store";
 import { GameSummary } from "./GameSummary";
 import { Icon } from "./icons";
+import { MemoryGlyph, MinigameArt, type MemorySymbolId } from "./MinigameArt";
 import { Panel } from "./Panel";
 
 /** Memory game (P09; first minigame in doc 23, now one of the fifteen). Playing is free, never a donation. */
-const SYMBOLS = ["🎁", "⭐", "🔔", "🎄", "🕯️", "🍪", "🧦", "🌺"];
+const SYMBOLS: readonly { id: MemorySymbolId; label: string }[] = [
+  { id: "gift", label: "Presente" },
+  { id: "star", label: "Estrela" },
+  { id: "bell", label: "Sino" },
+  { id: "tree", label: "Árvore" },
+  { id: "candle", label: "Vela" },
+  { id: "cookie", label: "Biscoito" },
+  { id: "sock", label: "Meia" },
+  { id: "flower", label: "Flor" },
+];
 const PAIRS = { calma: 4, normal: 6, desafio: 8 } as const;
 type Difficulty = keyof typeof PAIRS;
 
@@ -158,6 +168,7 @@ export function MemoryGame({
   return (
     <Panel icon={<Icon name="star" />} title="Jogo da Memória" subtitle="Jogar nunca é uma doação." footer={footer}>
       <div className="game-head">
+        <div className="game-head__art" aria-hidden="true"><MinigameArt id="jogo-da-memoria" /></div>
         <div className="game-head__intro">
           <p className="lead">Encontre todos os pares sem pressa.</p>
           {meta && (
@@ -206,9 +217,9 @@ export function MemoryGame({
                 key={`${round}-${difficulty}-${i}`}
                 className={`card${up ? " card--up" : ""}${matched.has(i) ? " card--ok" : ""}`}
                 onClick={() => flip(i)}
-                aria-label={up ? s : "Carta virada"}
+                aria-label={up ? s.label : "Carta virada"}
               >
-                {up ? s : ""}
+                {up ? <MemoryGlyph name={s.id} /> : ""}
               </button>
             );
           })}

@@ -35,6 +35,7 @@ import { cue, loadGameDifficulty, recordMinigamePlay, saveGameDifficulty } from 
 import { useVila } from "../game/store";
 import { GameSummary } from "./GameSummary";
 import { Icon, type IconName } from "./icons";
+import { MinigameArt } from "./MinigameArt";
 import { Panel } from "./Panel";
 import { BalanceBoard, CraftBoard, DeduceBoard, MosaicBoard, RecallBoard } from "./StoryBoards";
 import { TokenGlyph } from "./TokenGlyph";
@@ -226,6 +227,7 @@ export function StoryGamePanel({
   return (
     <Panel board="P09" sheet icon={<Icon name={CATEGORY_ICON[game.category]} />} title={def.title} subtitle="Jogar nunca é uma doação." footer={footer}>
       <div className="game-head">
+        <div className="game-head__art" aria-hidden="true"><MinigameArt id={gameId} /></div>
         <div className="game-head__intro">
           <p className="lead">{def.instruction}</p>
           <p className="game-place">

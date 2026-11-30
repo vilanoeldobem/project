@@ -37,11 +37,11 @@ try {
   await page.getByRole("status", {name: /conex.* nesta praça/}).waitFor({state: "detached"});
 
   const games = await page.evaluate(() => window.signalsProbe.games);
-  assert.equal(games.length, 9);
+  assert.equal(games.length, 14);
   const launchGame = async game => {
     await catalog();
-    const card = page.locator(".game-tile").filter({ has: page.getByRole("heading", {name: game.title}) });
-    await card.getByRole("button", {name: "Jogar", exact: true}).click();
+    const card = page.locator(".game-tile").filter({ hasText: game.title }).first();
+    await card.click();
     await page.getByRole("dialog", {name: game.title}).waitFor();
   };
   const solve = async puzzle => {
@@ -85,7 +85,7 @@ try {
   assert.ok(!(await signals()).some(([kind]) => kind === "play-memory"));
 
   await catalog();
-  await page.locator(".game-tile").filter({has: page.getByRole("heading", {name: /Jogo da Memória/})}).getByRole("button").click();
+  await page.locator(".game-tile").filter({hasText: "Jogo da Memória"}).first().click();
   await button("Calma").click();
   const cards = page.getByRole("grid").getByRole("button");
   const bySymbol = new Map();

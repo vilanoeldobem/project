@@ -54,7 +54,8 @@ describe("the minigame catalogue (P09)", () => {
     expect(html).toContain("Nina");
     expect(html).toContain("Encontre os pares.");
     expect(html).toContain("Primeira vitória vale +25 XP");
-    expect((html.match(/<button class="btn btn--primary game-tile__play">Jogar<\/button>/g) ?? []).length).toBe(15);
+    expect((html.match(/data-game-id="/g) ?? []).length).toBe(15);
+    expect((html.match(/class="game-tile__play"/g) ?? []).length).toBe(15);
   });
 
   it("says playing is free and no game has a timer", () => {

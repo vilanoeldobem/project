@@ -29,7 +29,8 @@ lançar um jogo a partir de um lugar da Vila e os nove jogos de história eram l
    parques, praças, lago, feira e o balcão do correio), deslocado da frente do lugar para que a ação do próprio
    lugar continue alcançável. O marcador é um anel de luz no chão, sem colisor e sem rótulo; a ação contextual
    única do HUD (`Nearby`) abre o jogo e é a única forma de começar a partir do mundo. O P09 mostra lugar,
-   anfitrião, categoria, estado de conclusão e os selos de dificuldade.
+   anfitrião, categoria, estado de conclusão, os selos de dificuldade e uma capa ilustrada de cada jogo; o
+   cartão inteiro abre a partida.
 3. **XP de brincar, uma vez.** Cada jogo tem uma missão rápida de primeira vitória na trilha `play` (25 XP; o
    Jogo da Memória reutiliza `play-memory`, 40 XP). A vitória grava `win` e `win-<dificuldade>`; depois da
    primeira vitória, os eventos de dificuldade são registrados sem pagar XP de novo. Pular um jogo grava apenas a

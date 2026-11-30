@@ -72,7 +72,7 @@ for (const site of sites) {
 
 // First win: repeat the visible lantern sequence and read the summary.
 const catalogue = await openCatalogue();
-await catalogue.locator('[data-game-id="lanternas-da-praca"]').getByRole("button", { name: "Jogar" }).click();
+await catalogue.locator('[data-game-id="lanternas-da-praca"]').click();
 let game = page.getByRole("dialog", { name: "Lanternas da Praça" });
 await game.waitFor({ timeout: 10000 });
 if (!(await game.locator("[data-sequence]").count())) await game.getByRole("button", { name: "Ver a sequência" }).click();
@@ -100,7 +100,7 @@ await game.getByRole("button", { name: "Voltar à Vila" }).click();
 
 // A skip writes no play event.
 const skipCatalogue = await openCatalogue();
-await skipCatalogue.locator('[data-game-id="oficina-dos-presentes"]').getByRole("button", { name: "Jogar" }).click();
+await skipCatalogue.locator('[data-game-id="oficina-dos-presentes"]').click();
 const skipped = page.getByRole("dialog", { name: "Oficina dos Presentes" });
 await skipped.waitFor({ timeout: 10000 });
 for (let i = 0; i < 3; i++) await skipped.getByRole("button", { name: "Conferir" }).click();
@@ -125,7 +125,7 @@ await mobileCatalogue.waitFor({ timeout: 10000 });
 if ((await mobileCatalogue.locator(".game-tile").count()) !== 15) errors.push("mobile catalogue: expected 15 tiles");
 if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile catalogue: the page scrolls sideways");
 await mobile.screenshot({ path: `${out}minigames-4-catalogo-mobile.png` });
-await mobileCatalogue.locator('[data-game-id="lanternas-da-praca"]').getByRole("button", { name: "Jogar" }).click();
+await mobileCatalogue.locator('[data-game-id="lanternas-da-praca"]').click();
 const mobileGame = mobile.getByRole("dialog", { name: "Lanternas da Praça" });
 await mobileGame.waitFor({ timeout: 10000 });
 if ((await mobile.evaluate(() => document.documentElement.scrollWidth)) > 390) errors.push("mobile game: the page scrolls sideways");

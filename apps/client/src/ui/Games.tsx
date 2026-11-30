@@ -14,6 +14,7 @@ import { openMinigame } from "../game/minigame-play";
 import { STORY_GAMES, storyGame } from "../game/story-games";
 import { useVila } from "../game/store";
 import { Icon, type IconName } from "./icons";
+import { MinigameArt } from "./MinigameArt";
 import { Panel } from "./Panel";
 import { SheetNotice, SheetProgress } from "./sheet";
 
@@ -104,38 +105,48 @@ export function Games() {
               {group.games.map((game) => {
                 const done = Boolean(progress.completed[game.meta.playMissionId]);
                 return (
-                  <article
+                  <button
                     key={game.id}
+                    type="button"
                     className={`game-tile${group.category === "memoria" ? " game-tile--featured" : ""}`}
                     data-game-id={game.id}
                     data-category={group.category}
+                    aria-label={`Jogar ${game.name} em ${game.meta.locationLabel}${done ? ". Concluído." : ""}`}
+                    onClick={() => openMinigame(game.id, open)}
                   >
-                    <div className="game-tile__title">
-                      <span className="game-tile__icon" aria-hidden="true"><Icon name={CATEGORY_ICON[group.category]} className="game-icon" /></span>
-                      <h4>{game.name}</h4>
-                    </div>
-                    <p className="game-tile__meta">
-                      {game.meta.locationLabel} · {game.meta.hostName}
-                    </p>
-                    <p className="game-tile__summary">{game.description}</p>
-                    <p className={`game-tile__status${done ? " is-done" : ""}`}>
-                      {done ? "Concluído · XP recebido" : `Primeira vitória vale +${game.meta.playXp} XP`}
-                    </p>
-                    <div className="game-mastery" role="group" aria-label={`Dificuldades de ${game.name}`}>
-                      {DIFFICULTIES.map((difficulty) => {
-                        const seen = Boolean(progress.seen[`${game.meta.playMissionId}:win-${difficulty}`]);
-                        return (
-                          <span key={difficulty} className={`game-mastery__item${seen ? " is-on" : ""}`}>
-                            <Icon name={seen ? "check" : "target"} className="game-icon" />
-                            {DIFFICULTY_LABEL[difficulty]}
-                          </span>
-                        );
-                      })}
-                    </div>
-                    <button className="btn btn--primary game-tile__play" onClick={() => openMinigame(game.id, open)}>
-                      Jogar
-                    </button>
-                  </article>
+                    <span className="game-tile__cover">
+                      <MinigameArt id={game.id} />
+                      {done && <span className="game-tile__badge">Concluído</span>}
+                    </span>
+                    <span className="game-tile__body">
+                      <span className="game-tile__title">
+                        <span className="game-tile__icon" aria-hidden="true"><Icon name={CATEGORY_ICON[group.category]} className="game-icon" /></span>
+                        <span className="game-tile__name">{game.name}</span>
+                      </span>
+                      <span className="game-tile__meta">
+                        {game.meta.locationLabel} · {game.meta.hostName}
+                      </span>
+                      <span className="game-tile__summary">{game.description}</span>
+                      <span className={`game-tile__status${done ? " is-done" : ""}`}>
+                        {done ? "Concluído · XP recebido" : `Primeira vitória vale +${game.meta.playXp} XP`}
+                      </span>
+                      <span className="game-mastery" aria-hidden="true">
+                        {DIFFICULTIES.map((difficulty) => {
+                          const seen = Boolean(progress.seen[`${game.meta.playMissionId}:win-${difficulty}`]);
+                          return (
+                            <span key={difficulty} className={`game-mastery__item${seen ? " is-on" : ""}`}>
+                              <Icon name={seen ? "check" : "target"} className="game-icon" />
+                              {DIFFICULTY_LABEL[difficulty]}
+                            </span>
+                          );
+                        })}
+                      </span>
+                      <span className="game-tile__play">
+                        <span>Jogar</span>
+                        <Icon name="arrow" className="game-icon" />
+                      </span>
+                    </span>
+                  </button>
                 );
               })}
             </div>
