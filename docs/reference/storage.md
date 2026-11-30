@@ -91,7 +91,7 @@ Regras: imutáveis depois de aplicadas no remoto; números sequenciais; nada de 
 | `funds_confirmation` | TEXT | v4; como os recursos podem ser confirmados (DEC-015, critério 3) |
 | `declarations` | TEXT (JSON) | v4; `{activeCnpj, oneYear, fundsConfirmable}` declarados |
 | `tags` | TEXT (JSON) | v4; ids das áreas de atuação (DEC-028) |
-| `projects` | TEXT (JSON) | v4; `[{title, description}]`, até 3 (DEC-028) |
+| `projects` | TEXT (JSON) | v4; `[{title, description}]`, até 20 |
 | `requested_lot_id` | TEXT FK → lots | v4; terreno pedido |
 | `review_note` | TEXT | v4; mensagem da administração à organização (ajustes ou rejeição) |
 

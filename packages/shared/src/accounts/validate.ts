@@ -157,10 +157,13 @@ export function isAtLeastOneYearOld(openedOn: string, today: Date): boolean {
   return opened <= limit;
 }
 
+export const MAX_NGO_PROJECTS = 20;
+
 function validatePresentation(raw: Record<string, unknown>): { value: NgoPresentation; errors: Errors<NgoPresentation> } {
   const tags = Array.isArray(raw.tags) ? raw.tags.filter((t): t is NgoTag => typeof t === "string" && Object.hasOwn(NGO_TAGS, t)) : [];
-  const projects = (Array.isArray(raw.projects) ? raw.projects : [])
-    .slice(0, 3)
+  const submittedProjects = Array.isArray(raw.projects) ? raw.projects : [];
+  const projects = submittedProjects
+    .slice(0, MAX_NGO_PROJECTS)
     .map((p) => ({ title: clean((p as NgoProject)?.title, 80), description: clean((p as NgoProject)?.description, 400) }))
     .filter((p) => p.title || p.description);
   const value = { summary: clean(raw.summary, 280), description: clean(raw.description, 2000), tags: [...new Set(tags)].slice(0, 4), projects };
@@ -168,7 +171,9 @@ function validatePresentation(raw: Record<string, unknown>): { value: NgoPresent
   if (value.summary.length < 20 || value.summary.length > 280) errors.summary = "Escreva um resumo de 20 a 280 caracteres.";
   if (value.description.length < 50 || value.description.length > 2000) errors.description = "Descreva a organização (50 a 2000 caracteres).";
   if (value.tags.length === 0) errors.tags = "Escolha de 1 a 4 áreas de atuação.";
-  if (projects.some((p) => p.title.length < 3 || p.title.length > 80 || p.description.length > 400))
+  if (submittedProjects.length > MAX_NGO_PROJECTS)
+    errors.projects = `Você pode informar até ${MAX_NGO_PROJECTS} projetos.`;
+  else if (projects.some((p) => p.title.length < 3 || p.title.length > 80 || p.description.length > 400))
     errors.projects = "Cada projeto precisa de um título (3 a 80 caracteres) e descrição de até 400.";
   return { value, errors };
 }
@@ -187,8 +192,7 @@ export function validatePublicNgoProfile(raw: Record<string, unknown>): { value:
 
 export function validateApplication(
   input: Partial<NgoApplication> | Record<string, unknown>,
-  today: Date,
-  donationsEnabled = true
+  today: Date
 ): { value: NgoApplication; errors: Partial<Record<keyof NgoApplication, string>> } {
   const raw = input as Record<string, unknown>;
   const decl = (raw.declarations ?? {}) as Record<string, unknown>;
@@ -212,14 +216,14 @@ export function validateApplication(
     errors.declarations = "Confirme os três requisitos. A equipe da Vila vai verificar cada um.";
   if (value.fundsConfirmation.length < 20 || value.fundsConfirmation.length > 1000)
     errors.fundsConfirmation = "Explique como os recursos recebidos podem ser confirmados (20 a 1000 caracteres).";
-  if (donationsEnabled) {
-    value.paymentMethod = raw.paymentMethod === "external_link" ? "external_link" : "abacatepay";
-    value.donationUrl = "";
-    if (value.paymentMethod === "external_link") {
-      const link = validateExternalDonationUrl(raw.donationUrl);
-      if (link.url) value.donationUrl = link.url;
-      else errors.donationUrl = link.error;
-    }
+  value.paymentMethod = raw.paymentMethod === "external_link" ? "external_link" : "abacatepay";
+  value.donationUrl = "";
+  if (raw.paymentMethod !== undefined && raw.paymentMethod !== value.paymentMethod)
+    errors.paymentMethod = "Escolha AbacatePay ou um link próprio da organização.";
+  if (value.paymentMethod === "external_link") {
+    const link = validateExternalDonationUrl(raw.donationUrl);
+    if (link.url) value.donationUrl = link.url;
+    else errors.donationUrl = link.error;
   }
   // An id of the plan in force (the square or a ring): never parsed, so a new ring needs no change here.
   if (!lotById(value.lotId)) errors.lotId = "Escolha um terreno disponível.";

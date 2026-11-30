@@ -189,10 +189,18 @@ const settingsView = (row: SettingsRow | null, internal: boolean) => ({
   updatedAt: row?.updated_at ?? null,
 });
 
-/** The `ngoPayment` block of a private application answer; null while the donations flag is off. */
+/** Private receiving settings, which can include a preference saved before donations open. */
 export async function readNgoPayment(env: Env, ngoId: string): Promise<NgoPayment | null> {
-  if (env.DONATIONS_ENABLED !== "true" || !env.DB) return null;
-  const row = await readPayment(env, ngoId);
+  if (!env.DB) return null;
+  let row: PaymentRow | null;
+  try {
+    row = await readPayment(env, ngoId);
+  } catch (error) {
+    // Older schemas still support applications without a receiving preference.
+    if (env.DONATIONS_ENABLED !== "true" && error instanceof Error && /no such table: ngo_payment_configs\b/i.test(error.message))
+      return null;
+    throw error;
+  }
   return row
     ? {
         method: row.payment_method,

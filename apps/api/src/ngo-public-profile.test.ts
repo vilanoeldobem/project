@@ -39,8 +39,8 @@ const call = (path: string, user?: string, body?: object) => handleApi(new Reque
   body: body ? JSON.stringify(body) : undefined,
 }), env);
 
-async function submit() {
-  const response = await call("/ngo/application", "owner", { ...application, accountId: "owner" });
+async function submit(overrides: Partial<typeof application> = {}) {
+  const response = await call("/ngo/application", "owner", { ...application, ...overrides, accountId: "owner" });
   expect(response.status).toBe(201);
   return (await response.json() as { application: { id: string; revision: number } }).application;
 }
@@ -53,6 +53,25 @@ async function approve({ id, revision }: Awaited<ReturnType<typeof submit>>) {
 const publicProfile = async (id: string) => (await call(`/ngos/${id}`)).json();
 const publish = (ngoId: string, revision: number, overrides: object = {}, user = "owner") =>
   call("/ngo/public-profile", user, { ...fields, ngoId, revision, accountId: user, ...overrides });
+
+it("carries 20 projects from the application through public publication and rejects a 21st", async () => {
+  const projects = Array.from({ length: 20 }, (_, i) => ({
+    title: `Projeto ${i + 1} ${"育".repeat(65)}`, description: "文".repeat(400),
+  }));
+  const extras = [...projects, { title: "Projeto extra", description: "" }];
+  const refused = await call("/ngo/application", "owner", { ...application, projects: extras, accountId: "owner" });
+  expect(refused.status).toBe(400);
+  expect(await refused.json()).toMatchObject({ fields: { projects: expect.any(String) } });
+
+  const entry = await submit({ projects });
+  expect(await (await call(`/admin/applications/${entry.id}`, "admin")).json()).toMatchObject({ application: { projects } });
+  await approve(entry);
+  const own = await call("/ngo/public-profile", "owner");
+  expect(await own.json()).toMatchObject({ profile: { fields: { projects } } });
+  expect((await publish(entry.id, 0, { projects: extras })).status).toBe(400);
+  expect((await publish(entry.id, 0, { projects })).status).toBe(200);
+  expect(await publicProfile(entry.id)).toMatchObject({ ngo: { projects } });
+});
 
 it("separates the approved application from the visitor-facing profile and lot summary", async () => {
   const entry = await submit();

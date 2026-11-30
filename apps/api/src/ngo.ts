@@ -73,6 +73,15 @@ export const applicationView = (r: NgoRow) => ({
   ...(r.withdrawn_at ? { withdrawal: { reason: r.withdrawal_reason, at: r.withdrawn_at } } : {}),
 });
 
+export async function privateApplicationView(env: Env, row: NgoRow) {
+  const payment = await readNgoPayment(env, row.id);
+  return {
+    ...applicationView(row),
+    ...(payment ? { paymentMethod: payment.method, donationUrl: payment.donationUrl ?? "" } : {}),
+    ...(payment && env.DONATIONS_ENABLED === "true" ? { ngoPayment: payment } : {}),
+  };
+}
+
 const ACTIVE = ["submitted", "under_review", "published"];
 
 export async function myApplication(env: Env, userId: string): Promise<NgoRow | null> {
@@ -100,18 +109,17 @@ export async function applicationSnapshot(env: Env, value: string, byOwner = fal
 export async function getApplication(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
   const { row, files } = await applicationSnapshot(env, user.id, true);
-  const payment = row ? await readNgoPayment(env, row.id) : null;
-  return json({ application: row ? { ...applicationView(row), ...(payment ? { ngoPayment: payment } : {}) } : null, files }, { headers: NO_STORE });
+  return json({ application: row ? await privateApplicationView(env, row) : null, files }, { headers: NO_STORE });
 }
 
 export async function submitApplication(request: Request, env: Env, today = new Date()): Promise<Response> {
   const user = await requireUser(request, env);
   if (!user.verified_at) throw new HttpError(403, "not_verified");
   if (user.files_deleting) throw new HttpError(409, "account_deleting");
-  const body = await readJson(request, 32_000);
+  const body = await readJson(request, 64_000);
   assertAccount(body, user);
   const donationsEnabled = env.DONATIONS_ENABLED === "true";
-  const { value, errors } = validateApplication(body, today, donationsEnabled);
+  const { value, errors } = validateApplication(body, today);
   if (Object.keys(errors).length) throw new HttpError(400, "invalid", errors as Record<string, string>);
   const db = env.DB!;
   const current = await myApplication(env, user.id);
@@ -193,15 +201,14 @@ export async function submitApplication(request: Request, env: Env, today = new 
       `INSERT INTO audit_events (id, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM ngos WHERE ${applied})`
     ).bind(newId(), user.id, current ? "ngo.resubmit" : "ngo.submit", `ngo:${ngoId}`, JSON.stringify({ lot: value.lotId, revision }), ...appliedParams)
   );
-  // IMPL-0023 (PROPOSTA): with donations on, the requested payment mode is kept for the admin's review. Off,
-  // preferences stay untouched; a change of holder still revokes its old verification above.
-  if (donationsEnabled) {
+  // Save the requested method for review even when the payment routes are disabled.
+  if (donationsEnabled || body.paymentMethod !== undefined) {
     const method = value.paymentMethod ?? "abacatepay";
     const url = method === "external_link" ? value.donationUrl ?? "" : "";
     statements.push(
       db.prepare(`INSERT OR IGNORE INTO ngo_payment_configs (ngo_id, payment_method, donation_url) SELECT id, ?, ? FROM ngos WHERE ${applied}`).bind(method, url, ...appliedParams)
     );
-    // An older client or a form that loaded with donations off sends no preference. Keep any existing one.
+    // An older client can omit the preference. Keep any existing one.
     if (body.paymentMethod !== undefined) statements.push(
       db.prepare(`UPDATE ngo_payment_configs SET payment_method = ?, donation_url = ?,
         link_validated = CASE WHEN payment_method = ? AND donation_url = ? THEN link_validated ELSE 0 END, updated_at = ?
@@ -230,5 +237,5 @@ export async function submitApplication(request: Request, env: Env, today = new 
     throw new HttpError(409, "lot_unavailable", { lotId: "Esse terreno acabou de ser escolhido. Escolha outro." });
   }
   const { row, files } = await applicationSnapshot(env, ngoId);
-  return json({ application: applicationView(row!), files }, { status: current ? 200 : 201, headers: NO_STORE });
+  return json({ application: await privateApplicationView(env, row!), files }, { status: current ? 200 : 201, headers: NO_STORE });
 }

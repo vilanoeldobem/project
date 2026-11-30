@@ -1,4 +1,4 @@
-import { NGO_TAGS, type Errors, type NgoApplication, type NgoTag } from "@vila/shared/accounts/validate";
+import { MAX_NGO_PROJECTS, NGO_TAGS, type Errors, type NgoApplication, type NgoTag } from "@vila/shared/accounts/validate";
 
 import { Field } from "./Account";
 
@@ -36,7 +36,7 @@ export function NgoPresentationFields({ value, errors, onChange, summaryLabel, d
         {errors.tags && <span className="field__error" role="alert">{errors.tags}</span>}
       </fieldset>
       <fieldset className="checks">
-        <legend>Projetos (opcional, até 3)</legend>
+        <legend>Projetos (opcional, até {MAX_NGO_PROJECTS})</legend>
         {value.projects.map((project, index) => (
           <div key={index} className="project">
             <input aria-label={`Título do projeto ${index + 1}`} placeholder="Título do projeto" value={project.title} maxLength={80}
@@ -48,7 +48,7 @@ export function NgoPresentationFields({ value, errors, onChange, summaryLabel, d
             </button>
           </div>
         ))}
-        {value.projects.length < 3 && (
+        {value.projects.length < MAX_NGO_PROJECTS && (
           <button type="button" className="btn btn--small" onClick={() => onChange({ projects: [...value.projects, { title: "", description: "" }] })}>
             Adicionar projeto
           </button>

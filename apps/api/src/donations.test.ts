@@ -979,7 +979,8 @@ describe("NGO applications and donation destinations", () => {
     expect(db.sql(countPaidGlobalPix)[0].paid_global_pix).toBe(0);
   });
 
-  it("stores the mode and the link for the admin review, clearing the link for the sub-account mode", async () => {
+  it.each(["true", "false"])("keeps the preference in the private application with donations %s", async (flag) => {
+    env.DONATIONS_ENABLED = flag;
     await db.prepare("UPDATE lots SET state='available' WHERE id='plaza-02'").run();
     const response = await call("POST", "/ngo/application", { ...APPLICATION, accountId: "applicant" }, "applicant");
     expect(response.status).toBe(201);
@@ -989,10 +990,24 @@ describe("NGO applications and donation destinations", () => {
       donation_url: "https://ong.org.br/doar",
       link_validated: 0,
     });
-    const own = ((await (await call("GET", "/ngo/application", undefined, "applicant")).json()) as { application: { ngoPayment: Record<string, unknown> } }).application;
-    expect(own.ngoPayment).toMatchObject({ method: "external_link", donationUrl: "https://ong.org.br/doar", linkValidated: false });
-    const review = ((await (await call("GET", `/admin/applications/${ngoId}`)).json()) as { application: { ngoPayment: Record<string, unknown> } }).application;
-    expect(review.ngoPayment).toMatchObject({ method: "external_link", donationUrl: "https://ong.org.br/doar" });
+    const own = await call("GET", "/ngo/application", undefined, "applicant");
+    const review = await call("GET", `/admin/applications/${ngoId}`);
+    for (const result of [response, own, review]) {
+      const { application } = (await result.json()) as { application: Record<string, unknown> };
+      expect(application).toMatchObject({
+        paymentMethod: "external_link",
+        donationUrl: APPLICATION.donationUrl,
+        fundsConfirmation: APPLICATION.fundsConfirmation,
+      });
+      if (flag === "true") {
+        expect(application.ngoPayment).toMatchObject({ method: "external_link", donationUrl: APPLICATION.donationUrl, linkValidated: false });
+      } else {
+        expect(application).not.toHaveProperty("ngoPayment");
+      }
+    }
+    if (flag === "false") {
+      expect((await call("GET", `/ngos/${ngoId}/donation-info`, undefined, null, null)).status).toBe(404);
+    }
     // After a request for changes the applicant switches to the sub-account: the stored link is cleared.
     await db.prepare("UPDATE ngos SET status='changes_requested' WHERE id=?").bind(ngoId).run();
     const resubmit = await call("POST", "/ngo/application", { ...APPLICATION, accountId: "applicant", paymentMethod: "abacatepay" }, "applicant");
@@ -1012,7 +1027,7 @@ describe("NGO applications and donation destinations", () => {
     expect(db.sql("SELECT payment_method,donation_url FROM ngo_payment_configs")[0]).toEqual({ payment_method: "abacatepay", donation_url: "" });
   });
 
-  it("accepts a stale payment field while donations are off and keeps the saved choice on a later resubmission", async () => {
+  it("rejects an incomplete link and preserves a saved preference when an older client omits it", async () => {
     const body = { ...APPLICATION, accountId: "applicant" };
     expect((await call("POST", "/ngo/application", body, "applicant")).status).toBe(201);
     const id = db.sql("SELECT id FROM ngos WHERE applicant_id='applicant'")[0].id;
@@ -1021,11 +1036,9 @@ describe("NGO applications and donation destinations", () => {
     const original = { payment_method: "external_link", donation_url: APPLICATION.donationUrl };
     await requestChanges();
     env.DONATIONS_ENABLED = "false";
-    expect((await call("POST", "/ngo/application", { ...body, donationUrl: "" }, "applicant")).status).toBe(200);
+    expect((await call("POST", "/ngo/application", { ...body, donationUrl: "" }, "applicant")).status).toBe(400);
     expect(stored()).toEqual(original);
 
-    await requestChanges();
-    env.DONATIONS_ENABLED = "true";
     const { paymentMethod, donationUrl, ...withoutPreference } = body;
     expect((await call("POST", "/ngo/application", withoutPreference, "applicant")).status).toBe(200);
     expect(stored()).toEqual(original);

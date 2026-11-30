@@ -69,7 +69,7 @@ export async function getOwnNgoProfile(request: Request, env: Env): Promise<Resp
 export async function publishNgoProfile(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
   if (user.files_deleting) throw new HttpError(409, "account_deleting");
-  const body = await readJson(request, 24_000);
+  const body = await readJson(request, 64_000);
   assertAccount(body, user);
   const { ngoId, revision } = body;
   if (typeof ngoId !== "string" || !Number.isSafeInteger(revision) || (revision as number) < 0)

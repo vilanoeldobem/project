@@ -338,6 +338,12 @@ kbd {
 .map-dot[data-state="economy"] { fill: #e0d2b6; }
 .map-dot[data-state="civic"] { fill: #6f8fb3; }
 .map-dot[data-state="park"], .map-dot[data-state="square"] { fill: #7fb08a; }
+.map-picker__viewport { margin-top: 8px; overflow: auto; }
+.map-picker .village-map { width: min(100%, 480px); min-width: 390px; max-height: none; }
+.map-picker .map-dot:not([role="button"]) { pointer-events: none; }
+.map-dot[role="button"] { cursor: pointer; stroke-width: 2; }
+.map-dot[role="button"]:hover, .map-dot[role="button"]:focus-visible { stroke: var(--red); stroke-width: 3; }
+.map-dot[data-state="selected"] { fill: var(--red); stroke: var(--cream); }
 .map-here { fill: var(--red); stroke: #fff; stroke-width: 2; }
 .map-here__label { font: 800 12px var(--font); fill: var(--red); }
 .map-legend { list-style: none; padding: 0; margin: 0 0 10px; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; font-weight: 700; font-size: 0.9rem; }

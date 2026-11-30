@@ -21,9 +21,8 @@
 import type { AdminLot, ApplicationPage, ApplicationSummary } from "@vila/shared/accounts/contract";
 
 import { newId } from "./crypto";
-import { readNgoPayment } from "./donations";
 import { HttpError, json, NO_STORE, readJson } from "./http";
-import { APPLICATION_QUERY, applicationSnapshot, applicationView, type NgoRow } from "./ngo";
+import { APPLICATION_QUERY, applicationSnapshot, applicationView, privateApplicationView, type NgoRow } from "./ngo";
 import { requireAdmin } from "./session";
 import type { Env } from "./api";
 
@@ -93,8 +92,7 @@ export async function getApplicationAdmin(request: Request, env: Env, id: string
     )
     .bind(`ngo:${id}`)
     .all();
-  const payment = await readNgoPayment(env, id);
-  return json({ application: { ...applicationView(row), ...(payment ? { ngoPayment: payment } : {}) }, applicant, history: results, files }, { headers: NO_STORE });
+  return json({ application: await privateApplicationView(env, row), applicant, history: results, files }, { headers: NO_STORE });
 }
 
 export async function decide(request: Request, env: Env, id: string): Promise<Response> {
