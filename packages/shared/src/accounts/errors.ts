@@ -33,6 +33,7 @@ const ERROR_TEXT: Record<string, string> = {
   no_application: "Envie a candidatura antes de anexar arquivos.",
   application_locked: "Os arquivos não podem ser alterados agora: a candidatura está em análise ou a organização já foi publicada.",
   application_changed: "A candidatura mudou enquanto o arquivo era enviado. Atualize a página e tente de novo.",
+  application_selection_required: "Escolha a ONG que você quer alterar na lista de candidaturas.",
   ngo_profile_unavailable: "A apresentação fica disponível para a conta responsável depois que sua ONG tiver uma casa aprovada.",
   ngo_profile_changed: "A apresentação ou o vínculo com a casa mudou. Reabra o formulário para conferir a versão atual.",
   application_withdrawn: "Esta organização foi retirada da Vila pela administração. Não é possível enviar arquivos, reenviar a candidatura nem registrar novas decisões.",

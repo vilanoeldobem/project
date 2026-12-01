@@ -786,13 +786,45 @@ describe("security review fixes (2026-11-11)", () => {
       expect((await decide(id, { action }, admin.cookie)).status).toBe(400);
   });
 
-  it("enforces one active application per person in the database", async () => {
+  it("lets one account own distinct NGOs while keeping the CNPJ and terrain exclusive", async () => {
     const a = await signUp();
-    const { user } = a;
-    await apply(a, APP);
+    const b = await signUp("bia", "bia@example.com");
+    const lot = (id: string) => db.sql("SELECT state, ngo_id FROM lots WHERE id = ?", id)[0];
+    const first = await apply(a, { ...APP, ngoId: null, revision: 0 });
+    const second = await apply(a, { ...APP, name: "Outra associação", cnpj: "11444777000161", lotId: "plaza-04", ngoId: null, revision: 0 });
+    expect([first.status, second.status]).toEqual([201, 201]);
+    const firstId = first.body.application.id, secondId = second.body.application.id;
+    expect(firstId).not.toBe(secondId);
+    expect(lot("plaza-03").ngo_id).toBe(firstId);
+    expect(lot("plaza-04").ngo_id).toBe(secondId);
+    expect((await apply(a, { ...APP, lotId: "plaza-05", ngoId: null, revision: 0 })).body.error).toBe("cnpj_in_use");
+    expect(lot("plaza-05").state).toBe("available");
+    expect((await call("GET", "/ngo/applications", undefined, a.cookie)).body.applications).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: firstId, cnpj: "11222333000181", lotId: "plaza-03" }),
+      expect.objectContaining({ id: secondId, cnpj: "11444777000161", lotId: "plaza-04" }),
+    ]));
+    expect((await call("GET", "/ngo/applications", undefined, b.cookie)).body.applications).toEqual([]);
+    expect((await call("GET", `/ngo/application?ngoId=${firstId}`, undefined, a.cookie)).body.application.id).toBe(firstId);
+    expect((await call("GET", `/ngo/application?ngoId=${firstId}`, undefined, b.cookie)).status).toBe(404);
+    expect((await apply(b, { ...APP, ngoId: firstId, revision: 1 })).status).toBe(404);
+    expect((await apply(a, { ...APP, revision: 1 })).body.error).toBe("application_selection_required");
     expect(() =>
-      db.sql("INSERT INTO ngos (id, name, cnpj, status, applicant_id) VALUES ('x', 'Outra', '11444777000161', 'submitted', ?)", user.id)
+      db.sql("INSERT INTO ngos (id, name, cnpj, status, applicant_id) VALUES ('x', 'Duplicada', '11222333000181', 'submitted', ?)", a.user.id)
     ).toThrow(/UNIQUE/);
+    const admin = await signUp("admin_vila", "admin@example.com");
+    db.sql("UPDATE users SET role = 'admin' WHERE id = ?", admin.user.id);
+    await decide(firstId, { action: "request_changes", note: "Atualize os dados informados." }, admin.cookie);
+    const resubmitted = await apply(a, { ...APP, name: "Associação atualizada", ngoId: firstId, revision: 1 });
+    expect(resubmitted.status).toBe(200);
+    expect(resubmitted.body.application).toMatchObject({ id: firstId, name: "Associação atualizada", revision: 2 });
+    expect((await call("GET", `/ngo/application?ngoId=${secondId}`, undefined, a.cookie)).body.application)
+      .toMatchObject({ id: secondId, name: "Outra associação", revision: 1 });
+    for (const id of [firstId, secondId]) expect((await decide(id, { action: "approve" }, admin.cookie)).status).toBe(200);
+    for (const id of [firstId, secondId]) {
+      const own = await call("GET", `/ngo/public-profile?ngoId=${id}`, undefined, a.cookie);
+      expect(own.body.profile.ngoId).toBe(id);
+      expect((await call("GET", `/ngo/public-profile?ngoId=${id}`, undefined, b.cookie)).status).toBe(404);
+    }
   });
 
   it("writes nothing when a resubmission loses its lot", async () => {

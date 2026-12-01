@@ -11,12 +11,13 @@ import { NgoPresentationFields, NgoSocialLinksFields } from "./NgoPresentationFi
 import { Panel } from "./Panel";
 import { SheetSection } from "./sheet";
 
-export function NgoPublicProfilePanel({ onPublished }: { onPublished: () => void }) {
+export function NgoPublicProfilePanel({ ngoId, onPublished }: { ngoId?: string; onPublished: () => void }) {
   const user = useAccount(state => state.user);
-  return <Editor key={user?.id ?? "visitor"} owner={user?.blocked || user?.deletionPending ? null : user?.id ?? null} onPublished={onPublished} />;
+  return <Editor key={`${user?.id ?? "visitor"}:${ngoId ?? ""}`} ngoId={ngoId}
+    owner={user?.blocked || user?.deletionPending ? null : user?.id ?? null} onPublished={onPublished} />;
 }
 
-function Editor({ owner, onPublished }: { owner: string | null; onPublished: () => void }) {
+function Editor({ ngoId, owner, onPublished }: { ngoId?: string; owner: string | null; onPublished: () => void }) {
   const open = useVila(state => state.open);
   const [snapshot, setSnapshot] = useState<OwnNgoPublicProfile | null>(null);
   const [fields, setFields] = useState<NgoPublicProfile | null>(null);
@@ -27,7 +28,7 @@ function Editor({ owner, onPublished }: { owner: string | null; onPublished: () 
   useEffect(() => {
     if (!owner) return;
     const controller = new AbortController();
-    api.ngoPublicProfile(controller.signal).then(({ profile }) => {
+    api.ngoPublicProfile(controller.signal, ngoId).then(({ profile }) => {
       if (!controller.signal.aborted) {
         setSnapshot(profile);
         setFields(profile.fields);
@@ -36,7 +37,7 @@ function Editor({ owner, onPublished }: { owner: string | null; onPublished: () 
       if (!controller.signal.aborted) setFailure(errorText(error));
     });
     return () => controller.abort();
-  }, [owner]);
+  }, [owner, ngoId]);
 
   const change = (patch: Partial<NgoPublicProfile>) => {
     setFields(current => current && { ...current, ...patch });
@@ -97,7 +98,7 @@ function Editor({ owner, onPublished }: { owner: string | null; onPublished: () 
       ) : owner && !failure ? <p role="status">Carregando a apresentação…</p> : null}
       {failure && <p className="form__error" role="alert">{failure}</p>}
       {!owner && <p>Entre com a conta responsável pela ONG aprovada para editar a apresentação.</p>}
-      <button type="button" className="btn" disabled={saving} onClick={() => open({ kind: "ngo" })}>Voltar à candidatura</button>
+      <button type="button" className="btn" disabled={saving} onClick={() => open({ kind: "ngo", ngoId: snapshot?.ngoId ?? ngoId })}>Voltar à candidatura</button>
     </Panel>
   );
 }

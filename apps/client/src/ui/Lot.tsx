@@ -78,8 +78,10 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
   useEffect(() => {
     if (!ngoId || !representative) return;
     const controller = new AbortController();
-    api.ngoPublicProfile(controller.signal).then(({ profile }) => {
-      if (!controller.signal.aborted) setEditableHouse({ ngoId: profile.ngoId, account: representative });
+    api.applications(controller.signal).then(({ applications }) => {
+      if (controller.signal.aborted) return;
+      const ownsHouse = applications.some((application) => application.id === ngoId && application.status === "published");
+      setEditableHouse(ownsHouse ? { ngoId, account: representative } : null);
     }).catch(() => {
       if (!controller.signal.aborted) setEditableHouse(null);
     });
@@ -172,7 +174,7 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
             </>
           )}
           {editableHouse && editableHouse.ngoId === ngoId && editableHouse.account === representative && (
-            <button type="button" className="btn" onClick={() => open({ kind: "ngo-profile" })}>Editar apresentação da casinha</button>
+            <button type="button" className="btn" onClick={() => open({ kind: "ngo-profile", ngoId })}>Editar apresentação da casinha</button>
           )}
         </SheetSection>
         <SheetSection n={2} icon="📊" title="Impacto estimado da ONG">

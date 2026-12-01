@@ -123,7 +123,7 @@ export async function recoverFileUploads(request: Request, env: Env, ngoId?: str
   await assertRate(env, user);
   if (!env.FILES) throw new HttpError(503, "files_unavailable");
   const app = ngoId ? await env.DB!.prepare("SELECT id FROM ngos WHERE id=?").bind(ngoId).first<{ id: string }>()
-    : await myApplication(env, user.id);
+    : await myApplication(env, user.id, new URL(request.url).searchParams.get("ngoId") ?? undefined, true);
   if (!app) throw new HttpError(404, "not_found");
   const cutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString();
   const { results } = await env.DB!.prepare(`SELECT id,ngo_id FROM media_upload_intents
@@ -161,7 +161,9 @@ export async function uploadFile(request: Request, env: Env, url: URL): Promise<
 
   // Cheap checks before reading megabytes: is there an application that still takes files?
   const db = env.DB!;
-  const app = await myApplication(env, user.id);
+  const ngoId = url.searchParams.get("ngoId");
+  const app = await myApplication(env, user.id, ngoId ?? undefined, true);
+  if (!app && ngoId !== null) throw new HttpError(404, "not_found");
   if (!app) throw new HttpError(409, "no_application");
   if (app.withdrawn_at) throw new HttpError(409, "application_withdrawn");
   if (!filesEditable(app.status)) throw new HttpError(409, "application_locked");
@@ -245,8 +247,9 @@ export async function deleteFile(request: Request, env: Env, fileId: string): Pr
   if (user.files_deleting) throw new HttpError(409, "account_deleting");
   await assertRate(env, user);
   const db = env.DB!;
-  const app = await myApplication(env, user.id);
-  const row = app ? await db.prepare(`SELECT ${COLUMNS} FROM ngo_files WHERE id = ? AND ngo_id = ?`).bind(fileId, app.id).first<FileRow>() : null;
+  const row = await db.prepare(`SELECT ${COLUMNS} FROM ngo_files WHERE id = ?
+    AND ngo_id IN (SELECT id FROM ngos WHERE applicant_id = ?)`).bind(fileId, user.id).first<FileRow>();
+  const app = row ? await myApplication(env, user.id, row.ngo_id) : null;
   if (!app || !row) throw new HttpError(404, "not_found");
   requireBucket(env, row.kind);
   // After a withdrawal (IMPL-0020, PROPOSTA) the applicant may still remove their own files, never add one.

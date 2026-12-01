@@ -124,8 +124,8 @@ export function App() {
       {panel.kind === "indicators" && <Indicators />}
       {panel.kind === "environment" && <EnvironmentPanel />}
       {panel.kind === "account" && <Account then={panel.then} reason={panel.reason} />}
-      {panel.kind === "ngo" && <NgoApplicationPanel lotId={panel.lotId} />}
-      {panel.kind === "ngo-profile" && <NgoPublicProfilePanel onPublished={loadLots} />}
+      {panel.kind === "ngo" && <NgoApplicationPanel lotId={panel.lotId} ngoId={panel.ngoId} />}
+      {panel.kind === "ngo-profile" && <NgoPublicProfilePanel ngoId={panel.ngoId} onPublished={loadLots} />}
       <GameSound />
       <Presence />
       <EnvironmentDebug />

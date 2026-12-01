@@ -501,13 +501,14 @@ apagar `.progress-smoke-seed.sql` e encerrar o Worker após a prova. As flags ac
 
 | Método e rota | Resposta |
 |---|---|
-| `GET /ngo/application` | `{application, files}` (a da própria conta) ou `{application: null, files: []}` |
-| `POST /ngo/application` | `201 {application, files}` (primeira) ou `200 {application, files}` (reenvio); corpo com `accountId` e os campos abaixo |
+| `GET /ngo/applications` | `{applications, socialContractUploads?}` com `id, name, cnpj, status, lotId` das ONGs da própria conta |
+| `GET /ngo/application?ngoId=…` | `{application, files}` da candidatura selecionada da própria conta. Sem o ID, devolve a mais recente para clientes anteriores. |
+| `POST /ngo/application` | `201 {application, files}` (nova ONG) ou `200 {application, files}` (reenvio); corpo com `accountId`, `ngoId`, `revision` e os campos abaixo |
 
-O jogo inclui `revision` no envio, com `0` para a primeira candidatura ou a versão que a pessoa abriu para editar.
-Se uma candidatura editável avançou de versão, a API devolve `409 application_changed` e preserva os dados e o terreno.
-Clientes anteriores podem omitir o campo. Se faltar a confirmação do envio, **Conferir candidatura salva** consulta
-`GET /ngo/application`. O jogo abre a versão encontrada ou mantém o formulário se o envio ainda não consta.
+Para criar uma ONG, o jogo envia `ngoId: null` e `revision: 0`. Para reenviar, envia o ID e a revisão da
+candidatura aberta. Se ela avançou de versão, a API devolve `409 application_changed`. Clientes anteriores
+podem omitir o ID, mas com mais de uma ONG uma alteração exige seleção explícita (`409 application_selection_required`).
+Se faltar a confirmação do envio, **Conferir candidatura salva** procura o ID ou o CNPJ daquela ONG na própria conta.
 
 Quatro etapas do wireframe; a lista de campos é **PROPOSTA** (G08, PEN-019). Os critérios são declarados; logo e
 documentos são opcionais e seguem [§ Arquivos da candidatura](#arquivos-da-candidatura-impl-0017) (`files` vem
@@ -521,7 +522,7 @@ vazio enquanto o envio estiver desligado).
 | | `city` | 2 a 60 caracteres |
 | 2. Documentos e comprovações | `declarations` | `{activeCnpj, oneYear, fundsConfirmable}`, os três `true` (os três critérios do DEC-015) |
 | | `fundsConfirmation` | como os recursos podem ser confirmados, 20 a 1000 caracteres |
-| 1. Dados da organização | `socialLinks` | opcional, objeto com URLs HTTPS públicas para `instagram`, `facebook`, `tiktok`, `youtube` e `linkedin`. Visível durante a análise e na casinha após a publicação. |
+| 1. Dados da organização | `socialLinks` | opcional, objeto com URLs HTTPS públicas para `instagram`, `facebook`, `tiktok`, `youtube` e `linkedin`. Links sem protocolo recebem `https://` antes da validação. Visíveis durante a análise e na casinha publicada. |
 | | `paymentMethod`, `donationUrl` | A ONG escolhe `abacatepay` (padrão) ou `external_link`. O link HTTPS público é obrigatório na segunda opção. A preferência fica disponível na candidatura privada e no detalhe administrativo, inclusive com `/config.donations` desligado. Um reenvio sem escolha explícita preserva a rota já salva. O recebimento continua sujeito à configuração e conferência da administração. |
 | 3. Resumo para análise | `summary` | 20 a 280 caracteres para avaliação da candidatura |
 | | `description` | 50 a 2000 caracteres |
@@ -545,9 +546,10 @@ A lista administrativa mostra o status, não a mensagem. Uma casa despublicada c
 Regras do envio:
 
 - Exige conta verificada (`403 not_verified`).
-- Uma candidatura ativa por conta: com uma em `submitted`, `under_review` ou `published` → `409 application_active`.
-- ONG retirada → `409 application_withdrawn`: o código atual não permite reenvio nem nova candidatura da mesma
-  conta (PROPOSTA; o retorno à Vila é pergunta aberta, OQ-14).
+- A conta pode representar várias ONGs, com um CNPJ distinto por candidatura e um terreno por casa. Uma
+  candidatura que já está ativa responde `409 application_active` se a pessoa tentar reenviá-la.
+- A candidatura de uma ONG retirada responde `409 application_withdrawn` se for reenviada. A equipe pode
+  republicá-la na Dash. A conta pode cadastrar outra ONG com CNPJ distinto.
 - Terreno ocupado → `409 lot_unavailable` (com `fields.lotId`); CNPJ de outra candidatura → `409 cnpj_in_use` (com
   `fields.cnpj`). A reserva do terreno é condicional no mesmo lote de SQL; se outra pessoa levou o terreno no meio,
   a mudança é desfeita e a resposta é `409 lot_unavailable`.
@@ -592,6 +594,9 @@ Os limites vêm de `FILE_RULES` em `packages/shared/src/accounts/files.ts`, usad
 | `GET /admin/applications/:id/files/:fileId` | — | os bytes (admin) |
 | `POST /ngo/application/files/recover` | sem corpo; `X-Vila-Account` = id da conta responsável | `200 {cleaned, remaining}` |
 | `POST /admin/applications/:id/files/recover` | sem corpo; `X-Vila-Account` = id do admin | `200 {cleaned, remaining}` |
+
+Envio e recuperação dos arquivos aceitam `ngoId` na query para selecionar a candidatura da conta. Quando a
+conta tem mais de uma ONG, essa seleção é obrigatória. O download e a remoção identificam a ONG pelo ID do arquivo.
 
 `file` é `{id, kind, contentType, size, createdAt}`. **Não existe nome de arquivo**: o nome original não é enviado,
 guardado nem devolvido (costuma trazer nome de pessoa); as telas chamam os downloads de `logo.png` e
@@ -840,11 +845,10 @@ Depois da retirada:
 
 | Quem | Pode | Não pode |
 |---|---|---|
-| Responsável | ler a candidatura, os arquivos e as fotos; **remover** os próprios arquivos (`DELETE /ngo/application/files/:id`) e fotos (`DELETE /ngo/photos/:id`); excluir a conta | enviar ou trocar logo, documento ou foto, reenviar a candidatura ou enviar outra (`409 application_withdrawn`) |
+| Responsável | ler a candidatura, os arquivos e as fotos; **remover** os próprios arquivos (`DELETE /ngo/application/files/:id`) e fotos (`DELETE /ngo/photos/:id`); cadastrar outra ONG com CNPJ distinto; excluir a conta | enviar ou trocar logo, documento ou foto da ONG retirada ou reenviar a candidatura dela (`409 application_withdrawn`) |
 | Admin | ler tudo como antes; remover foto (`remove`); republicar com terreno disponível | aprovar ou rejeitar foto enquanto a ONG estiver retirada (`409 application_withdrawn`); repetir a análise administrativa (`409 bad_transition`) |
 
-**O que o código faz hoje (a ratificar ou mudar na OQ-14):** a conta do responsável não consegue enviar outra
-candidatura, nem para outra organização. O CNPJ continua em uso (`409 cnpj_in_use` para qualquer conta). A
+A retirada conserva o CNPJ para aquela candidatura (`409 cnpj_in_use` se usado em outro cadastro). A
 candidatura, os arquivos e as fotos continuam guardados de acordo com as regras de retenção existentes. A mensagem
 é consultável enquanto a retirada está vigente.
 Missões, XP e eventos de progresso não mudam (OQ-09 trata a missão cujo alvo sai da Vila).

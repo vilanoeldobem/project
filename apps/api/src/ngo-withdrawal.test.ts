@@ -381,8 +381,10 @@ describe("files, gallery and account deletion after a withdrawal", () => {
       expect(await error(call("POST", `/admin/applications/${NGO}/decision`, { action, revision: 2, note: "Synthetic note for the test.", checks: { activeCnpj: true, oneYear: true, fundsConfirmable: true } }))).toBe("bad_transition");
     for (const method of ["DELETE", "PUT", "PATCH"]) expect((await call(method, `/admin/ngos/${NGO}/withdraw`, {})).status).toBe(404);
     expect(db.sql("SELECT status FROM ngos WHERE id=?", NGO)).toEqual([{ status: "published" }]);
-    // The stored status holds the slot of the 0005 unique index for this account.
-    await expect(db.prepare("INSERT INTO ngos(id,name,cnpj,status,applicant_id) VALUES(?,'Second','11444777000161','submitted','owner')").bind(OTHER_NGO).run()).rejects.toThrow(/UNIQUE/);
+    // A different NGO may apply explicitly; the withdrawn application and its CNPJ are preserved.
+    expect((await call("POST", "/ngo/application", { ...APPLICATION, ngoId: null, revision: 0,
+      accountId: "owner", cnpj: "11444777000161", lotId: "plaza-02" }, "owner")).status).toBe(201);
+    expect(db.sql("SELECT ngo_id FROM ngo_withdrawals")).toEqual([{ ngo_id: NGO }]);
   });
 });
 

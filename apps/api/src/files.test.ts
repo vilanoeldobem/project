@@ -78,14 +78,15 @@ async function applicant(nickname = "ana_lima", email = "ana@example.com", app: 
   return { ...s, ngoId: r.body.application.id as string };
 }
 
-type UploadOptions = { account?: string | null; cookie?: string; origin?: string | null; length?: number | null };
+type UploadOptions = { account?: string | null; cookie?: string; origin?: string | null; length?: number | null; ngoId?: string };
 async function upload(s: Signed, kind: string, bytes: Uint8Array, type: string, o: UploadOptions = {}) {
   const headers: Record<string, string> = { "Content-Type": type };
   const account = o.account === undefined ? s.user.id : o.account;
   if (account) headers["X-Vila-Account"] = account;
   const length = o.length === undefined ? bytes.length : o.length;
   if (length !== null) headers["Content-Length"] = String(length);
-  const res = await send("POST", `/ngo/application/files?kind=${kind}`, { body: bytes, headers, cookie: o.cookie ?? s.cookie, origin: o.origin });
+  const query = new URLSearchParams({ kind, ...(o.ngoId ? { ngoId: o.ngoId } : {}) });
+  const res = await send("POST", `/ngo/application/files?${query}`, { body: bytes, headers, cookie: o.cookie ?? s.cookie, origin: o.origin });
   return { status: res.status, body: await res.json() as any, headers: res.headers };
 }
 
@@ -118,6 +119,33 @@ beforeEach(() => {
   db = createD1();
   r2 = createR2();
   env = { DB: db, FILES: r2, ENVIRONMENT: "test", ALLOWED_ORIGINS: ORIGIN, ACCOUNTS_ENABLED: "true", NGO_FILES_ENABLED: "true" };
+});
+
+it("keeps each PDF with its own application after migrating an existing account", async () => {
+  db = createD1({ upTo: 20 });
+  env.DB = db;
+  env.NGO_SOCIAL_CONTRACT_ENABLED = "true";
+  const owner = await applicant();
+  const first = await upload(owner, "social_contract", pdf("Primeira ONG"), "application/pdf");
+  expect(first.status).toBe(201);
+  db.migrate("0021_multiple_ngo_applications.sql");
+  const created = await call("POST", "/ngo/application", {
+    ...APP, cnpj: "11444777000161", lotId: "plaza-04", ngoId: null, revision: 0, accountId: owner.user.id,
+  }, owner.cookie);
+  expect(created.status).toBe(201);
+  const secondId = created.body.application.id;
+  expect((await upload(owner, "social_contract", pdf(), "application/pdf")).body.error).toBe("application_selection_required");
+  const stranger = await signUp("bia", "bia@example.com");
+  expect((await upload(stranger, "social_contract", pdf(), "application/pdf", { ngoId: secondId })).status).toBe(404);
+  const second = await upload(owner, "social_contract", pdf("Segunda ONG"), "application/pdf", { ngoId: secondId });
+  expect(second.status).toBe(201);
+  expect((await call("GET", `/ngo/application?ngoId=${owner.ngoId}`, undefined, owner.cookie)).body.files).toEqual([first.body.file]);
+  expect((await call("GET", `/ngo/application?ngoId=${secondId}`, undefined, owner.cookie)).body.files).toEqual([second.body.file]);
+  expect((await remove(stranger, first.body.file.id)).status).toBe(404);
+  expect((await remove(owner, first.body.file.id)).status).toBe(200);
+  expect(rows()).toMatchObject([{ ngo_id: secondId, id: second.body.file.id }]);
+  expect(revisionOf(owner.ngoId)).toBe(3);
+  expect(revisionOf(secondId)).toBe(2);
 });
 
 it("migrates existing files and keeps the new PDF and social links private with general uploads off", async () => {

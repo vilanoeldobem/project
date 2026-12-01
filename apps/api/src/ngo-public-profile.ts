@@ -63,7 +63,8 @@ async function ownProfile(env: Env, accountId: string, ngoId?: string): Promise<
 export async function getOwnNgoProfile(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
   if (user.files_deleting) throw new HttpError(409, "account_deleting");
-  return json({ profile: await ownProfile(env, user.id) }, { headers: NO_STORE });
+  const ngoId = new URL(request.url).searchParams.get("ngoId") ?? undefined;
+  return json({ profile: await ownProfile(env, user.id, ngoId) }, { headers: NO_STORE });
 }
 
 export async function publishNgoProfile(request: Request, env: Env): Promise<Response> {

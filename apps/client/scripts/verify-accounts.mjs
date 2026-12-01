@@ -413,12 +413,12 @@ await openLink(a, await devLink(a, `${nick} (again)`), a.getByRole("button", { n
 if (!(await serverXp(a))?.seen?.["explore-gifts:gift-bench"]) errors.push("applicant: progress lost after signing in again");
 
 await click(a.getByRole("button", { name: `Sua conta: ${nick}` }));
-await click(a.getByRole("button", { name: "Minha candidatura de ONG" }));
+await click(a.getByRole("button", { name: "Minhas ONGs", exact: true }));
 await a.getByLabel("Nome da organização *").fill(`Associação Teste ${run}`);
 await a.getByLabel(/^CNPJ \*/).fill(cnpj());
 await a.getByLabel("Data de abertura do CNPJ *").fill("20/05/2019");
 await a.getByLabel("Cidade da sede *").fill("Olinda");
-await a.getByLabel("Instagram", { exact: true }).fill("https://instagram.example/ong-teste");
+await a.getByLabel("Instagram", { exact: true }).fill("instagram.example/ong-teste");
 await click(a.getByRole("button", { name: "Continuar" }));
 // Step 2 must refuse to continue without the three declarations.
 await click(a.getByRole("button", { name: "Continuar" }));
@@ -582,7 +582,7 @@ await reviewStatus("changes_requested");
 await a.goto(url, { waitUntil: "load" });
 await arrive(a, errors, "applicant (back in the game)");
 await click(a.getByRole("button", { name: `Sua conta: ${nick}` }));
-await click(a.getByRole("button", { name: "Minha candidatura de ONG" }));
+await click(a.getByRole("button", { name: "Minhas ONGs", exact: true }));
 if (!(await visible(a.getByText("Envie o relatório de recursos de 2025")))) errors.push("applicant: review note not shown");
 // Sending again makes a new version (file changes made versions too, so the number is read, not assumed).
 const { revision } = (await ownApplication(a)).application;
@@ -732,11 +732,11 @@ await ga.close();
 // 7. The applicant, who is not an admin, has no such link.
 const ap = await newPage("applicant (game)", a.context());
 await click(ap.getByRole("button", { name: `Sua conta: ${nick}` }));
-await ap.getByRole("button", { name: "Minha candidatura de ONG" }).waitFor({ timeout: API_WAIT });
+await ap.getByRole("button", { name: "Minhas ONGs", exact: true }).waitFor({ timeout: API_WAIT });
 if (await ap.getByRole("link", { name: "Abrir painel administrativo" }).count()) errors.push("game: the dashboard link is shown to a non-admin");
 if (filesOn) {
   // 7b. Published: the applicant still sees the files and can read them, but no longer change them.
-  await click(ap.getByRole("button", { name: "Minha candidatura de ONG" }));
+  await click(ap.getByRole("button", { name: "Minhas ONGs", exact: true }));
   const files = filesOf(ap);
   if (!(await visible(files.getByText(/os arquivos não podem mais ser alterados/)))) errors.push("files: no note that a published application's files are frozen");
   if (!(await visible(files.getByRole("img", { name: "Logo enviado" }))) || !(await visible(files.getByRole("button", { name: "Baixar documento 1" })))) errors.push("files: a published application does not show its files");

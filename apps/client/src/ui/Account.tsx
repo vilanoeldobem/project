@@ -414,7 +414,7 @@ function SignedIn({ then }: { then?: PanelState }) {
           </a>
         )}
         <button className="btn" onClick={() => open({ kind: "ngo" })}>
-          Minha candidatura de ONG
+          Minhas ONGs
         </button>
         <button className="btn" onClick={() => void signOut().then(close)}>
           Sair

@@ -8,7 +8,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { type Application, lotNumber, STATUS_LABEL } from "@vila/shared/accounts/contract";
+import { type Application, type OwnApplicationList, lotNumber, STATUS_LABEL } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 import { fileErrorText, type ApplicationFile, type FileCheck } from "@vila/shared/accounts/files";
 import { APPLICATION_STEP, formatBrDate, maskBrDate, NGO_TAGS, parseBrDate, type NgoApplication, validateApplication } from "@vila/shared/accounts/validate";
@@ -53,51 +53,21 @@ export function initialApplication(app: Application | null, lotId?: string): Ngo
   };
 }
 
-export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
+export function NgoApplicationPanel({ lotId, ngoId }: { lotId?: string; ngoId?: string }) {
   const user = useAccount((s) => s.user);
   const open = useVila((s) => s.open);
-  const [app, setApp] = useState<Application | null | undefined>(undefined);
-  /** Metadata only (IMPL-0017); empty with uploads off or an API that does not know them. */
-  const [files, setFiles] = useState<ApplicationFile[]>([]);
-  const [socialContractUploads, setSocialContractUploads] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [error, setError] = useState("");
-  const load = useCallback(
-    () =>
-      api.application().then((r) => {
-        setApp(r.application);
-        setFiles(r.files ?? []);
-        setSocialContractUploads(r.socialContractUploads === true);
-      }),
-    []
-  );
-  // A blocked account (IMPL-0021, PROPOSTA) cannot read or send an application: nothing is asked of the API.
-  const blocked = Boolean(user?.blocked);
-  useEffect(() => {
-    if (!user || blocked) return;
-    load().catch((e) => setError(errorText(e)));
-  }, [user, blocked, load]);
-  const waitingReview = app?.status === "submitted" || app?.status === "under_review";
-  useEffect(() => {
-    if (!user || blocked || !waitingReview) return;
-    const interval = window.setInterval(() => {
-      if (!document.hidden) void load().catch(() => undefined);
-    }, 5000);
-    return () => window.clearInterval(interval);
-  }, [user, blocked, waitingReview, load]);
-
   if (!user)
     return (
       <Panel board="P12" sheet icon="📋" title="Cadastro de ONGs" subtitle="Candidatura">
         <SheetSection n={1} icon="📝" title="Entre para candidatar sua ONG">
           <p className="lead">A candidatura é feita por uma conta da Vila (nome, nickname, cidade e e-mail).</p>
-          <button className="btn btn--primary" onClick={() => open({ kind: "account", then: { kind: "ngo", lotId } })}>
+          <button className="btn btn--primary" onClick={() => open({ kind: "account", then: { kind: "ngo", lotId, ngoId } })}>
             Entrar ou criar conta
           </button>
         </SheetSection>
       </Panel>
     );
-  if (blocked)
+  if (user.blocked)
     return (
       <Panel board="P12" sheet icon="📋" title="Cadastro de ONGs" subtitle="Candidatura">
         <p className="lead" data-state="blocked">
@@ -108,18 +78,93 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
         </button>
       </Panel>
     );
-  if (app === undefined)
+  return <OwnedApplications key={`${user.id}:${lotId ?? ""}:${ngoId ?? ""}`} lotId={lotId} ngoId={ngoId} />;
+}
+
+function OwnedApplications({ lotId, ngoId }: { lotId?: string; ngoId?: string }) {
+  const [data, setData] = useState<OwnApplicationList>();
+  const [error, setError] = useState("");
+  const [selection, setSelection] = useState<string | null | undefined>(ngoId ?? (lotId ? null : undefined));
+  const load = useCallback(async () => {
+    try {
+      setData(await api.applications());
+      setError("");
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const showList = () => { setSelection(""); void load(); };
+  if (!data)
     return (
       <Panel board="P12" sheet icon="📋" title="Cadastro de ONGs" subtitle="Candidatura">
-        {error ? <p className="form__error">{error}</p> : <p>Carregando sua candidatura…</p>}
+        {error ? <><p className="form__error" role="alert">{error}</p><button className="btn" onClick={() => void load()}>Tentar novamente</button></>
+          : <p role="status">Carregando suas ONGs…</p>}
       </Panel>
     );
-  if (app && !editing)
+  const selected = selection === undefined
+    ? data.applications.length === 0 ? null : data.applications.length === 1 ? data.applications[0].id : ""
+    : selection;
+  if (selected === null) return (
+    <Wizard initial={initialApplication(null, lotId)} saved={null} hasContract={false}
+      socialContractUploads={data.socialContractUploads === true}
+      onBack={data.applications.length ? showList : undefined}
+      onDone={(application) => { setSelection(application.id); void load(); }} />
+  );
+  if (selected) return <OpenApplication key={selected} ngoId={selected} onList={showList} onNew={() => setSelection(null)} />;
+  return (
+    <Panel board="P12" sheet icon="📋" title="Minhas ONGs" subtitle="Candidaturas">
+      <div className="actions">
+        <button className="btn btn--primary" onClick={() => setSelection(null)}>Cadastrar outra ONG</button>
+      </div>
+      <ul className="bullets">
+        {data.applications.map((app) => (
+          <li key={app.id}>
+            <button className="btn" onClick={() => setSelection(app.id)}>{app.name}</button>
+            <p><Status>{STATUS_LABEL[app.status]}</Status>{app.lotId && ` · Terreno ${lotNumber(app.lotId)}`}</p>
+          </li>
+        ))}
+      </ul>
+      {error && <p className="form__error" role="alert">{error}</p>}
+    </Panel>
+  );
+}
+
+function OpenApplication({ ngoId, onList, onNew }: { ngoId: string; onList: () => void; onNew: () => void }) {
+  const [app, setApp] = useState<Application | null>();
+  const [files, setFiles] = useState<ApplicationFile[]>([]);
+  const [socialContractUploads, setSocialContractUploads] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [error, setError] = useState("");
+  const load = useCallback(() => api.application(ngoId).then((result) => {
+    setApp(result.application);
+    setFiles(result.files ?? []);
+    setSocialContractUploads(result.socialContractUploads === true);
+    setError("");
+  }), [ngoId]);
+  useEffect(() => { void load().catch((e) => setError(errorText(e))); }, [load]);
+  const waitingReview = app?.status === "submitted" || app?.status === "under_review";
+  useEffect(() => {
+    if (!waitingReview) return;
+    const interval = window.setInterval(() => {
+      if (!document.hidden) void load().catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [waitingReview, load]);
+  if (!app) return (
+    <Panel board="P12" sheet icon="📋" title="Cadastro de ONGs" subtitle="Candidatura">
+      {error ? <p className="form__error" role="alert">{error}</p> : <p role="status">Carregando sua candidatura…</p>}
+      <button className="btn" onClick={onList}>Minhas ONGs</button>
+    </Panel>
+  );
+  if (!editing)
     return (
       <ApplicationStatusView
         app={app}
         files={files}
         socialContractUploads={socialContractUploads}
+        onList={onList}
+        onNew={onNew}
         onEdit={() => setEditing(true)}
         onFiles={(changed, revision) => {
           setFiles(changed);
@@ -129,7 +174,7 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
       />
     );
   return (
-    <Wizard initial={initialApplication(app, lotId)} saved={app} socialContractUploads={socialContractUploads}
+    <Wizard initial={initialApplication(app)} saved={app} socialContractUploads={socialContractUploads} onBack={() => setEditing(false)}
       hasContract={files.some((file) => file.kind === "social_contract")} onDone={(application, attachments) => {
       setApp(application);
       setFiles(attachments);
@@ -146,6 +191,8 @@ export function ApplicationStatusView({
   onEdit,
   onFiles,
   onStale,
+  onList,
+  onNew,
 }: {
   app: Application;
   files: ApplicationFile[];
@@ -153,6 +200,8 @@ export function ApplicationStatusView({
   onEdit: () => void;
   onFiles: (files: ApplicationFile[], revision: number) => void;
   onStale: () => Promise<unknown>;
+  onList?: () => void;
+  onNew?: () => void;
 }) {
   const canEdit = app.status === "changes_requested" || app.status === "rejected";
   const withdrawn = app.status === "withdrawn";
@@ -206,23 +255,28 @@ export function ApplicationStatusView({
         </button>
       )}
       {app.status === "published" && (
-        <button className="btn btn--primary" onClick={() => open({ kind: "ngo-profile" })}>
+        <button className="btn btn--primary" onClick={() => open({ kind: "ngo-profile", ngoId: app.id })}>
           Gerenciar apresentação da casinha
         </button>
       )}
       {(filesOn || socialContractUploads) && (
-        <ApplicationFiles status={app.status} files={files} generalUploads={filesOn}
+        <ApplicationFiles ngoId={app.id} status={app.status} files={files} generalUploads={filesOn}
           socialContractUploads={socialContractUploads} onChange={onFiles} onStale={onStale} />
       )}
+      {(onList || onNew) && <div className="actions">
+        {onList && <button className="btn" onClick={onList}>Minhas ONGs</button>}
+        {onNew && <button className="btn" onClick={onNew}>Cadastrar outra ONG</button>}
+      </div>}
     </Panel>
   );
 }
 
-function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: {
+function Wizard({ initial, saved, socialContractUploads, hasContract, onDone, onBack }: {
   initial: NgoApplication;
   saved: Application | null;
   socialContractUploads: boolean;
   hasContract: boolean;
+  onBack?: () => void;
   onDone: (a: Application, files: ApplicationFile[]) => void;
 }) {
   const [form, setForm] = useState<NgoApplication>(initial);
@@ -280,7 +334,9 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
   const recover = async () => {
     setBusy(true);
     try {
-      const { application, files } = await api.application();
+      const cnpj = validate().value.cnpj;
+      const id = saved?.id ?? (await api.applications()).applications.find((item) => item.cnpj === cnpj)?.id;
+      const { application, files } = id ? await api.application(id) : { application: null, files: [] };
       if (application === undefined) throw new ApiError(0, "network");
       if (saved && application?.id === saved.id && application.revision < saved.revision) {
         setError("A consulta retornou uma versão anterior. Confira novamente para obter a candidatura atual.");
@@ -314,11 +370,11 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
     const owner = useAccount.getState().user?.id;
     try {
       if (!owner || useAccount.getState().user?.id !== owner) throw new ApiError(409, "account_changed");
-      const { application, files } = await api.submitApplication(value, saved?.revision ?? 0);
+      const { application, files } = await api.submitApplication(value, saved?.revision ?? 0, saved?.id ?? null);
       if (!application) throw new ApiError(0, "network");
       if (contractFile) {
         try {
-          const sent = await api.uploadFile("social_contract", contractFile.type, contractFile.bytes, owner);
+          const sent = await api.uploadFile("social_contract", contractFile.type, contractFile.bytes, owner, application.id);
           useVila.getState().notify("Candidatura e contrato social enviados.");
           onDone({ ...application, revision: sent.revision }, [...(files ?? []), sent.file]);
         } catch {
@@ -460,7 +516,7 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
                 <button type="button" className="btn btn--small" onClick={() => {
                   setContractFile(null);
                   setContractError("");
-                }}>Retirar seleção</button>
+                }}>Retirar documento</button>
               </div>
             )}
             {filesOn ? (
@@ -538,6 +594,7 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
         {error && <p className="form__error" role="alert">{error}</p>}
         {notice && <p role="status">{notice}</p>}
         <div className="actions">
+          {step === 1 && onBack && <button type="button" className="btn" onClick={onBack}>Voltar</button>}
           {step > 1 && !checkSaved && (
             <button type="button" className="btn" disabled={busy} onClick={() => setStep(step - 1)}>
               Voltar

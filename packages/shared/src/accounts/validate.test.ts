@@ -120,6 +120,11 @@ describe("NGO application (P12; DEC-015)", () => {
     expect(result.errors).toEqual({});
     expect(result.value.socialLinks).toEqual({ instagram: input.instagram.trim() });
     expect(validateApplication({ ...VALID_APP, socialLinks: { tiktok: "http://localhost/" } }, TODAY).errors.socialLinks).toMatch(/TikTok/);
+    const incomplete = { instagram: "  instagram.com/ong-teste  ", facebook: "//facebook.com/ong-teste", youtube: "http://youtube.com/@ong-teste" };
+    expect(validateApplication({ ...VALID_APP, socialLinks: incomplete }, TODAY).value.socialLinks).toEqual({
+      instagram: "https://instagram.com/ong-teste", facebook: "https://facebook.com/ong-teste", youtube: "https://youtube.com/@ong-teste",
+    });
+    expect(validateApplication({ ...VALID_APP, socialLinks: { instagram: "javascript:alert(1)" } }, TODAY).errors.socialLinks).toMatch(/Instagram/);
     expect(validateApplication(VALID_APP, TODAY).value).not.toHaveProperty("socialLinks");
   });
 
