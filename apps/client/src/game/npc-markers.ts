@@ -8,16 +8,18 @@ import { questStateIn } from "@vila/shared/game/quests-v2/catalog";
 import type { StoryCatalog } from "@vila/shared/game/quests-v2/types";
 
 const RANK = { "?": 3, "!": 2, "...": 1 } as const;
-type Marker = keyof typeof RANK;
+export type NpcMarker = keyof typeof RANK;
 
-/** `id → "<marker> <name>"` for the given NPCs, or `id → "<name>"` when the quest book has nothing for it. */
-export function npcMarkers(
+/** One highest-priority actionable state per NPC, shared by labels and the 3D marker layer. */
+export function npcMarkerStates(
   npcs: readonly { id: string; name: string }[],
   catalog: StoryCatalog,
   progress: Progress
-): ReadonlyMap<string, string> {
-  const markers = new Map<string, Marker>();
-  const set = (id: string, marker: Marker) => {
+): ReadonlyMap<string, NpcMarker> {
+  const visible = new Set(npcs.map((npc) => npc.id));
+  const markers = new Map<string, NpcMarker>();
+  const set = (id: string, marker: NpcMarker) => {
+    if (!visible.has(id)) return;
     const previous = markers.get(id);
     if (!previous || RANK[marker] > RANK[previous]) markers.set(id, marker);
   };
@@ -30,10 +32,15 @@ export function npcMarkers(
       set(quest.turnInNpcId, "...");
     }
   }
-  return new Map(
-    npcs.map((npc) => {
-      const marker = markers.get(npc.id);
-      return [npc.id, marker ? `${marker} ${npc.name}` : npc.name];
-    })
-  );
+  return markers;
+}
+
+/** `id → "<marker> <name>"` for the given NPCs, or just the name for neutral conversation. */
+export function npcMarkers(
+  npcs: readonly { id: string; name: string }[],
+  catalog: StoryCatalog,
+  progress: Progress
+): ReadonlyMap<string, string> {
+  const markers = npcMarkerStates(npcs, catalog, progress);
+  return new Map(npcs.map((npc) => [npc.id, markers.has(npc.id) ? `${markers.get(npc.id)} ${npc.name}` : npc.name]));
 }

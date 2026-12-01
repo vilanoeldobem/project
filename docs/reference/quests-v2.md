@@ -59,7 +59,12 @@ O mundo v1 (`world.ts`) não muda. `STORY_WORLD` contém apenas os livros; `ALL_
 verificador. `StoryProps.tsx` desenha os NPCs v2 em uma malha agregada, os itens ativos e os props de interação. Os
 rótulos vêm de `npc-markers.ts` e leem o mesmo catálogo do diálogo (`catalogFor`); um NPC v1 repetido por um livro é
 desenhado uma vez. Usam `?` para pronto, `!` para disponível, `...` para em andamento e o nome sozinho para conversa
-neutra; o sinal nunca depende de cor.
+neutra; o sinal nunca depende de cor. `QuestMarkers.tsx` desenha os mesmos três símbolos como pequenos objetos voxel
+3D acima da cabeça dos NPCs próximos, voltados à câmera e com contorno verde escuro: `!` dourado oscila para cima e
+para baixo (missão disponível), `...` azul desliza suavemente na horizontal (missão em andamento), `?` verde pulsa
+devagar (objetivo pronto para entrega). Cada tipo compartilha até duas malhas instanciadas; a movimentação para com a
+preferência por movimento reduzido e a cintilação respeita a opção de reduzi-la. O prefixo textual permanece no nome
+como alternativa legível sem cor nem animação.
 
 `Missions.tsx` e `NpcDialog.tsx` recebem catálogo, mundo e progresso por prop. O diário lista **todas** as missões
 abertas em cartões, mostra o próximo passo, agrupa as cadeias em blocos recolhíveis e separa principal, regional,
