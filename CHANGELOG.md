@@ -11,6 +11,7 @@ Cada versão indica o schema D1 que entrega.
 
 ### Added
 
+- A aprovação de uma ONG que escolheu AbacatePay prepara a subconta pelo CNPJ quando o Pix integrado está ativo. A Dash informa quando o recebimento precisa de intervenção.
 - E-mails para a conta responsável pelo envio e reenvio da candidatura, pelo pedido de ajustes, pela aprovação, pelo encerramento na análise e pela retirada da Vila. A Dash mostra o resultado do aviso.
 - A Dash explica o bloqueio de revisão da própria candidatura. Uma autorização operacional pode liberar uma aprovação para a revisão específica, com registro no histórico.
 - Uma conta da Vila pode acompanhar mais de uma candidatura de ONG, com CNPJ e terreno distintos, e retirar o PDF do contrato social de cada candidatura. Os campos de redes sociais completam o HTTPS automaticamente.

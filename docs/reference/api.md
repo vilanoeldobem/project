@@ -947,6 +947,13 @@ Regras:
 - **Doação da ONG**: subconta da própria ONG (criada/localizada pelo CNPJ) ou link próprio HTTPS da organização.
   O link só fica ativo depois de a administração abri-lo e marcar `linkValidated`; a URL é validada (HTTPS, host
   público, sem credenciais, `javascript:`/`data:` recusados). Redirecionar não conta doação nem Título.
+- **Subconta após a aprovação**: se a candidatura escolheu AbacatePay e o Pix integrado está ativo, a API prepara o
+  recebimento depois do commit da aprovação. A AbacatePay devolve uma subconta por CNPJ e o vínculo exige
+  confirmação desse documento e do ambiente. A gravação revalida a revisão, o vínculo com o terreno publicado e
+  a rota de pagamento, com auditoria na mesma transação. Se o provisionamento falhar, a casa continua aprovada e
+  sem Pix. A resposta da decisão traz `payment: {status: "pending", reason}` ou `{status: "linked"}`.
+  Uma ONG já aprovada pode retomar o provisionamento em **Recebimento de doações**. O fluxo com link próprio não
+  chama a criação de subconta.
 - **Título (P15, DEC-041; PROPOSTA)**: cada doação Pix `paid` de uma conta credita **uma vez**
   (`title_credited = 1`); a soma é lida de `donations`, não de um contador, então repetir webhook não duplica.
   Estorno ou disputa perdida desfazem o crédito. Doação não concede XP (DEC-042). Comprovante externo entra nos

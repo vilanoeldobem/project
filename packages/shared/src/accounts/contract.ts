@@ -153,6 +153,7 @@ export interface ApplicationDetail {
 export type ReviewAction = "start_review" | "approve" | "request_changes" | "reject";
 export type NgoPublicationAction = "publish" | "unpublish";
 export type ApplicationEmailStatus = "accepted" | "failed" | "no_recipient";
+export type NgoPaymentProvision = { status: "linked" } | { status: "pending"; reason: string };
 
 export type OwnApplicationSummary = Pick<Application, "id" | "cnpj" | "name" | "status" | "lotId">;
 export interface OwnApplicationList {

@@ -17,8 +17,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { APPLICATION_STATUSES, type ApplicationDetail, type ApplicationEmailStatus, type ApplicationStatus, lotNumber, type NgoPublicationAction, type ReviewAction, STATUS_LABEL } from "@vila/shared/accounts/contract";
-import { errorText } from "@vila/shared/accounts/errors";
+import { APPLICATION_STATUSES, type ApplicationDetail, type ApplicationEmailStatus, type ApplicationStatus, lotNumber, type NgoPaymentProvision, type NgoPublicationAction, type ReviewAction, STATUS_LABEL } from "@vila/shared/accounts/contract";
+import { ApiError, errorText } from "@vila/shared/accounts/errors";
 import type { ApplicationFile } from "@vila/shared/accounts/files";
 import { NGO_SOCIAL_NETWORKS, NGO_TAGS, formatBrDate, type NgoSocialLinks, type NgoTag } from "@vila/shared/accounts/validate";
 
@@ -209,6 +209,7 @@ export function Review({
   const [fieldError, setFieldError] = useState("");
   const [done, setDone] = useState("");
   const [email, setEmail] = useState<ApplicationEmailStatus>();
+  const [paymentProvision, setPaymentProvision] = useState<NgoPaymentProvision>();
   const [busy, setBusy] = useState(false);
   const a = d.application;
   const checkout = a.publishPresentationOnApproval && a.paymentMethod === "external_link" ? a.donationUrl ?? "" : null;
@@ -222,6 +223,7 @@ export function Review({
     setFieldError("");
     setDone("");
     setEmail(undefined);
+    setPaymentProvision(undefined);
     const result = await sendDecision(api, id, d, action, note, {
       activeCnpj: checks.cnpj, oneYear: checks.year, fundsConfirmable: checks.funds,
       ...(checkoutVerified && checkout ? { externalDonationUrl: checkout } : {}),
@@ -231,6 +233,7 @@ export function Review({
       setNote("");
       setDone(`Decisão registrada: ${STATUS_LABEL[result.status]}.`);
       setEmail(result.email);
+      setPaymentProvision(result.payment);
     } else {
       // The application changed while this screen was open (resubmitted, or a file sent or removed): show the
       // current version, files included, and untick the checks.
@@ -251,6 +254,7 @@ export function Review({
     setFieldError("");
     setDone("");
     setEmail(undefined);
+    setPaymentProvision(undefined);
     const result = await sendWithdrawal(api, id, d, accountId, note);
     if (result.ok) {
       onDetail(result.detail);
@@ -273,6 +277,7 @@ export function Review({
     setFieldError("");
     setDone("");
     setEmail(undefined);
+    setPaymentProvision(undefined);
     setUnderstood(false);
     const result = await sendPublication(api, id, d, accountId, action, lotId);
     if (result.ok) {
@@ -377,8 +382,17 @@ export function Review({
           accountId={accountId}
           requested={{ method: a.paymentMethod, donationUrl: a.donationUrl }}
           payment={a.ngoPayment}
-          onSaved={(payment) => onDetail({ ...d, application: { ...a, ngoPayment: payment ?? undefined } })}
+          onSaved={(payment) => {
+            setPaymentProvision(undefined);
+            onDetail({ ...d, application: { ...a, ngoPayment: payment ?? undefined } });
+          }}
         />
+      )}
+      {donationsOn && open && a.paymentMethod === "abacatepay" && !a.ngoPayment?.subAccountId && (
+        <p className="muted">Ao aprovar, a Vila vai tentar vincular a subconta pelo CNPJ da ONG.</p>
+      )}
+      {!donationsOn && a.status === "published" && a.paymentMethod === "abacatepay" && !paymentProvision && (
+        <p className="muted">Recebimento pendente. O Pix integrado está desativado neste ambiente.</p>
       )}
       <fieldset className="checks" disabled={deleting || (ownApplication && !selfApproval)}>
         <legend>Verificação dos 3 requisitos (DEC-015)</legend>
@@ -512,6 +526,10 @@ export function Review({
           </p>
         )}
         {email && <p className={email === "failed" ? "error" : "muted"}>{EMAIL_FEEDBACK[email]}</p>}
+        {paymentProvision?.status === "linked" && <p className="ok">Subconta da ONG vinculada no AbacatePay.</p>}
+        {paymentProvision?.status === "pending" && (
+          <p className="error">Recebimento Pix pendente. {errorText(new ApiError(409, paymentProvision.reason))}</p>
+        )}
       </div>
       <h2>Histórico da candidatura</h2>
       <ol className="history">

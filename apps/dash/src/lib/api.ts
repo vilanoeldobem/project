@@ -14,6 +14,7 @@ import type {
   Me,
   ModerationConfig,
   NgoPayment,
+  NgoPaymentProvision,
   NgoPublicationAction,
   ReviewAction,
   Role,
@@ -210,7 +211,7 @@ export function createApi(base: string, fetcher: typeof fetch = fetch, onError: 
     adminGet: async (id: string) => call<ApplicationDetail>("GET", `/admin/applications/${segment(id)}`),
     /** `revision` is the version on screen: a newer resubmission makes the API refuse (409 stale_revision). */
     adminDecide: async (id: string, action: ReviewAction, revision: number, note?: string, checks?: EligibilityChecks) =>
-      call<{ application: ApplicationDetail["application"]; email?: ApplicationEmailStatus }>("POST", `/admin/applications/${segment(id)}/decision`, { action, revision, note, checks }),
+      call<{ application: ApplicationDetail["application"]; email?: ApplicationEmailStatus; payment?: NgoPaymentProvision }>("POST", `/admin/applications/${segment(id)}/decision`, { action, revision, note, checks }),
     /**
      * Withdraws a published NGO from the village (IMPL-0020, PROPOSTA; only when `/config` says `withdrawal`).
      * `message` is what the organisation will read, word for word; `accountId` is the admin this page believes is
