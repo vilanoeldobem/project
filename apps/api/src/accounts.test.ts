@@ -192,6 +192,32 @@ it("reports a refused cancellation email after keeping the decision, and retries
   expect(db.sql("SELECT status FROM ngos WHERE id = ?", id)[0].status).toBe("rejected");
 });
 
+it("permits only the given application and revision to be approved by its own administrator", async () => {
+  const admin = await signUp("admin_vila", "admin@example.com");
+  db.sql("UPDATE users SET role = 'admin' WHERE id = ?", admin.user.id);
+  const first = (await apply(admin, { ...APP, ngoId: null, revision: 0, publishPresentationOnApproval: true })).body.application;
+  const second = (await apply(admin, { ...APP, ngoId: null, revision: 0, cnpj: "11444777000161", lotId: "plaza-04" })).body.application;
+  const detail = (id: string) => call("GET", `/admin/applications/${id}`, undefined, admin.cookie);
+  const approve = (id: string) => decide(id, { action: "approve" }, admin.cookie);
+  expect((await approve(first.id)).body.error).toBe("self_review");
+  env.NGO_SELF_APPROVAL_GRANT = `${first.id}:${admin.user.id}:2`;
+  expect((await approve(first.id)).body.error).toBe("self_review");
+
+  env.NGO_SELF_APPROVAL_GRANT = `${first.id}:${admin.user.id}:1`;
+  expect((await detail(first.id)).body).toMatchObject({ ownApplication: true, selfApprovalAllowed: true });
+  expect((await detail(second.id)).body.selfApprovalAllowed).toBeUndefined();
+  expect((await approve(second.id)).body.error).toBe("self_review");
+  expect((await decide(first.id, { action: "reject", note: "Motivo fictício da decisão." }, admin.cookie)).body.error).toBe("self_review");
+  expect((await approve(first.id)).body.application.status).toBe("published");
+  expect((await detail(first.id)).body.selfApprovalAllowed).toBeUndefined();
+  expect((await approve(first.id)).status).toBe(409);
+  expect((await call("GET", `/ngos/${first.id}`)).status).toBe(200);
+  const approvals = db.sql("SELECT actor, detail FROM audit_events WHERE action='ngo.approve'");
+  expect(approvals).toHaveLength(1);
+  expect(approvals[0].actor).toBe(admin.user.id);
+  expect(JSON.parse(String(approvals[0].detail))).toMatchObject({ selfApprovalAuthorized: true, checks: ALL_CHECKS });
+});
+
 describe("feature flag and origin", () => {
   it("hides every account route while accounts are disabled, and says so in /config", async () => {
     env.ACCOUNTS_ENABLED = "false";

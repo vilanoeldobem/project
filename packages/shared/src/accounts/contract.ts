@@ -143,6 +143,7 @@ export interface ApplicationDetail {
   application: Application;
   applicant: { nickname: string; deletionPending?: boolean } | null;
   ownApplication?: true;
+  selfApprovalAllowed?: true;
   history: AuditEntry[];
   /** Logo first, then documents in the order they were sent; empty unless uploads are on (IMPL-0017). */
   files: ApplicationFile[];

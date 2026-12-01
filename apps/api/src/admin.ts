@@ -28,7 +28,7 @@ import { socialContractBucket } from "./files";
 import { HttpError, json, NO_STORE, readJson } from "./http";
 import { notifyNgoApplicant } from "./mail";
 import { APPLICATION_QUERY, applicationSnapshot, applicationView, privateApplicationView, PUBLICATION_PAUSED, type NgoRow } from "./ngo";
-import { requireAdmin } from "./session";
+import { requireAdmin, STILL_ADMIN } from "./session";
 import type { Env } from "./api";
 
 type Action = "start_review" | "approve" | "request_changes" | "reject";
@@ -43,6 +43,11 @@ const RULES: Record<Action, { from: string[]; to: string; lot: string | null }> 
 
 const STATUSES = ["submitted", "under_review", "changes_requested", "published", "unpublished", "rejected", "withdrawn"];
 const PAGE_SIZE = 200;
+
+function hasSelfApprovalGrant(env: Env, row: NgoRow, adminId: string): boolean {
+  return row.applicant_id === adminId && RULES.approve.from.includes(row.status)
+    && env.NGO_SELF_APPROVAL_GRANT === `${row.id}:${adminId}:${row.revision}`;
+}
 
 export async function listApplications(request: Request, env: Env): Promise<Response> {
   await requireAdmin(request, env);
@@ -103,6 +108,7 @@ export async function getApplicationAdmin(request: Request, env: Env, id: string
   return json({
     application: await privateApplicationView(env, row), applicant, history: results, files,
     ...(row.applicant_id === admin.id ? { ownApplication: true } : {}),
+    ...(hasSelfApprovalGrant(env, row, admin.id) ? { selfApprovalAllowed: true } : {}),
     ...(socialContractBucket(env) ? { socialContractUploads: true } : {}),
   }, { headers: NO_STORE });
 }
@@ -131,8 +137,8 @@ export async function decide(request: Request, env: Env, id: string): Promise<Re
   if (row.files_deleting && action !== "reject") throw new HttpError(409, "account_deleting");
   if (action !== "start_review" && row.revision !== revision) throw new HttpError(409, "stale_revision");
   if (!rule.from.includes(row.status)) throw new HttpError(409, "bad_transition");
-  // Nobody reviews their own organisation (conflict of interest).
-  if (row.applicant_id === admin.id) throw new HttpError(403, "self_review");
+  const selfApproval = action === "approve" && hasSelfApprovalGrant(env, row, admin.id);
+  if (row.applicant_id === admin.id && !selfApproval) throw new HttpError(403, "self_review");
 
   const publishPresentation = action === "approve" && row.publish_presentation_on_approval === 1;
   let presentation: string | null = null;
@@ -158,15 +164,17 @@ export async function decide(request: Request, env: Env, id: string): Promise<Re
   const linkGuard = approvedLink ? "AND EXISTS (SELECT 1 FROM ngo_payment_configs c WHERE c.ngo_id = ngos.id AND c.payment_method = 'external_link' AND c.donation_url = ?)" : "";
   const statements = [
     db.prepare(`UPDATE ngos SET status = ?, review_note = ?, updated_at = ?, file_write_token = ? WHERE id = ? AND status = ? AND revision = ?
-      AND (? = 'reject' OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id = ngos.applicant_id AND u.files_deleting = 1)) ${linkGuard}`).bind(
+      AND (? = 'reject' OR NOT EXISTS (SELECT 1 FROM users u WHERE u.id = ngos.applicant_id AND u.files_deleting = 1))
+      AND (? = 0 OR (applicant_id = ? AND ${STILL_ADMIN})) ${linkGuard}`).bind(
       rule.to, action === "request_changes" || action === "reject" ? note : row.review_note, now, token, id, row.status, row.revision, action,
+      Number(selfApproval), admin.id, admin.id,
       ...(approvedLink ? [approvedLink] : []),
     ),
     rule.lot
       ? db.prepare(`UPDATE lots SET state = ?, ngo_id = ? WHERE id = ? AND ngo_id = ? AND ${MINE}`).bind(rule.lot, id, lot, id, id, token)
       : db.prepare(`UPDATE lots SET state = 'available', ngo_id = NULL WHERE id = ? AND ngo_id = ? AND ${MINE}`).bind(lot, id, id, token),
     db.prepare(`INSERT INTO audit_events (id, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE ${MINE}`).bind(
-      newId(), admin.id, `ngo.${action}`, `ngo:${id}`, JSON.stringify({ from: row.status, to: rule.to, lot, revision: row.revision, hasNote: Boolean(note), ...(action === "approve" ? { checks: { ...checks, ...(approvedLink ? { externalDonationLinkVerified: true } : {}) } } : {}) }), id, token
+      newId(), admin.id, `ngo.${action}`, `ngo:${id}`, JSON.stringify({ from: row.status, to: rule.to, lot, revision: row.revision, hasNote: Boolean(note), ...(action === "approve" ? { checks: { ...checks, ...(approvedLink ? { externalDonationLinkVerified: true } : {}) } } : {}), ...(selfApproval ? { selfApprovalAuthorized: true } : {}) }), id, token
     ),
   ];
   if (presentation) statements.push(db.prepare(

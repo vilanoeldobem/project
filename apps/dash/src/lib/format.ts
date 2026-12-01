@@ -45,9 +45,10 @@ export const roleLabel = (role: string): string => ROLE_NAMES.get(role) ?? role;
 export function actionText(action: string, detail: string | null): string {
   const label = ACTION_LABEL[action] ?? action;
   const publication = ["ngo.withdraw", "ngo.unpublish", "ngo.republish"].includes(action);
-  if (!publication && action !== "ngo.file_add" && action !== "ngo.file_remove" && action !== "user.role_change") return label;
+  if (!publication && action !== "ngo.approve" && action !== "ngo.file_add" && action !== "ngo.file_remove" && action !== "user.role_change") return label;
   try {
-    const parsed = JSON.parse(detail ?? "") as { kind?: unknown; from?: unknown; to?: unknown; lotId?: unknown; lots?: unknown } | null;
+    const parsed = JSON.parse(detail ?? "") as { kind?: unknown; from?: unknown; to?: unknown; lotId?: unknown; lots?: unknown; selfApprovalAuthorized?: unknown } | null;
+    if (action === "ngo.approve") return parsed?.selfApprovalAuthorized === true ? `${label} · autorização pontual` : label;
     if (publication) {
       const ids: unknown[] = Array.isArray(parsed?.lots) ? parsed.lots : [parsed?.lotId];
       const numbers = ids.flatMap((id) => typeof id === "string" && Number.isFinite(lotNumber(id)) ? [lotNumber(id)] : []);

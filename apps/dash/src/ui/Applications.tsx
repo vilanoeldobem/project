@@ -215,6 +215,7 @@ export function Review({
   const checkoutVerified = Boolean(checkout && checkedCheckout === checkout);
   const deleting = d.applicant?.deletionPending === true;
   const ownApplication = d.ownApplication === true;
+  const selfApproval = ownApplication && d.selfApprovalAllowed === true;
   const decide = async (action: ReviewAction) => {
     setBusy(true);
     setError("");
@@ -288,13 +289,19 @@ export function Review({
     return result.ok;
   };
   const open = a.status === "submitted" || a.status === "under_review";
+  const canApprove = open && (!ownApplication || selfApproval);
   const verified = checks.cnpj && checks.year && checks.funds && (checkout === null || checkoutVerified);
   return (
     <>
       <p className="detail__meta">
         <Status code={a.status}>{STATUS_LABEL[a.status]}</Status> · Terreno {lotNumber(a.lotId)} · versão {a.revision} · enviada por @{d.applicant?.nickname ?? "conta excluída"}
       </p>
-      {ownApplication && (
+      {selfApproval && (
+        <Notice state="authorized-self-approval" title="Aprovação autorizada para esta candidatura">
+          <p>Confira os requisitos e registre a aprovação. A autorização ficará no histórico da candidatura.</p>
+        </Notice>
+      )}
+      {ownApplication && !selfApproval && (
         <Notice state="self-review" title="Peça a revisão a outro administrador" tone="warn">
           <p>Esta candidatura foi enviada pela sua conta. Peça a outro administrador para registrar a decisão.</p>
         </Notice>
@@ -373,7 +380,7 @@ export function Review({
           onSaved={(payment) => onDetail({ ...d, application: { ...a, ngoPayment: payment ?? undefined } })}
         />
       )}
-      <fieldset className="checks" disabled={deleting || ownApplication}>
+      <fieldset className="checks" disabled={deleting || (ownApplication && !selfApproval)}>
         <legend>Verificação dos 3 requisitos (DEC-015)</legend>
         {(
           [
@@ -389,37 +396,41 @@ export function Review({
         ))}
         <p className="muted">Ao aprovar, as três confirmações ficam registradas no histórico da decisão.</p>
       </fieldset>
-      {open && !ownApplication && checkout !== null && (
+      {canApprove && checkout !== null && (
         <label className="check">
           <input type="checkbox" disabled={deleting || !checkout} checked={checkoutVerified}
             onChange={(event) => setCheckedCheckout(event.target.checked ? checkout : "")} />
           Conferi que o checkout informado recebe doações para esta ONG.
         </label>
       )}
-      {!ownApplication && (open || a.status === "changes_requested") && (
+      {(canApprove || (!ownApplication && a.status === "changes_requested")) && (
         <>
-          <Field label="Mensagem para a organização (obrigatória para pedir ajustes ou não aprovar)" error={fieldError}>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} />
-          </Field>
+          {!ownApplication && (
+            <Field label="Mensagem para a organização (obrigatória para pedir ajustes ou não aprovar)" error={fieldError}>
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} />
+            </Field>
+          )}
           <div className="actions">
-            {a.status === "submitted" && (
+            {a.status === "submitted" && !ownApplication && (
               <button className="btn" disabled={busy || deleting} onClick={() => void decide("start_review")}>
                 Iniciar análise
               </button>
             )}
-            {open && (
+            {canApprove && (
               <button className="btn btn--primary" disabled={busy || deleting || !verified} title={deleting ? "Exclusão da conta pendente" : verified ? "" : "Aprovar após verificar"} onClick={() => void decide("approve")}>
                 Aprovar
               </button>
             )}
-            {open && (
+            {open && !ownApplication && (
               <button className="btn" disabled={busy || deleting} onClick={() => void decide("request_changes")}>
                 Pedir ajustes
               </button>
             )}
-            <button className="btn" disabled={busy} onClick={() => void decide("reject")}>
-              Rejeitar
-            </button>
+            {!ownApplication && (
+              <button className="btn" disabled={busy} onClick={() => void decide("reject")}>
+                Rejeitar
+              </button>
+            )}
           </div>
           {!verified && open && !deleting && <p className="muted">Aprovar após verificar os três requisitos.</p>}
         </>

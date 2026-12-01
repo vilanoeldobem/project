@@ -88,6 +88,13 @@ it("explains the self-review guard before showing decision controls", () => {
   expect(review({ status: "submitted" })).toContain(">Aprovar</button>");
 });
 
+it("exposes only approval when the applicant has a specific grant", () => {
+  const page = review({ status: "submitted" }, { ownApplication: true, selfApprovalAllowed: true });
+  expect(page).toContain("Aprovação autorizada para esta candidatura");
+  expect(page).toContain(">Aprovar</button>");
+  expect(page).not.toMatch(/>Pedir ajustes<|>Rejeitar</);
+});
+
 describe("sign-in", () => {
   it("asks only for the e-mail and offers no account creation", () => {
     const page = html(<SignIn />);

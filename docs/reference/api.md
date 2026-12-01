@@ -552,8 +552,11 @@ organização, vista só pelo responsável e pelos admins. A mensagem anterior d
 A lista administrativa mostra o status, não a mensagem. Uma casa despublicada com terreno reservado usa o status
 `unpublished`.
 
-No detalhe administrativo, `ownApplication: true` informa que a conta atual enviou aquela candidatura e
-precisa de outro administrador para registrar uma decisão.
+No detalhe administrativo, `ownApplication: true` informa que a conta atual enviou a candidatura. Uma autorização
+pontual de aprovação pode ser provisionada no segredo do Worker `NGO_SELF_APPROVAL_GRANT` para a combinação
+`idDaCandidatura:idDaConta:revisão`. A Dash recebe `selfApprovalAllowed: true` para essa aprovação, que continua
+sujeita às verificações e fica marcada em auditoria. A autorização deixa de valer após a aprovação ou uma mudança
+de revisão.
 
 Regras do envio:
 

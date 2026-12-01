@@ -114,6 +114,8 @@ export interface Env {
   RESEND_API_KEY?: string;
   /** Sender address of the sign-in e-mail; its domain must be verified in Resend. */
   MAIL_FROM?: string;
+  /** Optional Worker secret granting approval to one applicant-admin for one application revision. */
+  NGO_SELF_APPROVAL_GRANT?: string;
   /** Workers rate limiting binding for sign-in requests, keyed by client IP (never stored). */
   AUTH_LIMITER?: { limit(options: { key: string }): Promise<{ success: boolean }> };
   /** Private R2 bucket with the files of NGO applications (IMPL-0017). Never exposed by a public bucket URL. */
