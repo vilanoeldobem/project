@@ -7,8 +7,7 @@ import { Notice, PageHead } from "./common";
 import { DonationsAdmin } from "./Donations";
 
 /**
- * The donations cards only appear when the API has the feature on AND an admin session is here (`donationsOn` +
- * `accountId`); with the flag off this screen keeps exactly the three honest pending notes it always had.
+ * The donations cards require the feature flag and an administrator session.
  */
 export function Pending({ locked = false, donationsOn = false, accountId }: { locked?: boolean; donationsOn?: boolean; accountId?: string }) {
   const manageDonations = donationsOn && !locked && Boolean(accountId);
@@ -18,11 +17,7 @@ export function Pending({ locked = false, donationsOn = false, accountId }: { lo
       {manageDonations && <DonationsAdmin accountId={accountId!} />}
       {!manageDonations && (
         <Notice state="pending" title="Doações">
-          <p>
-            A Vila não processa nenhuma doação hoje. Esta área depende da definição e do contrato da instituição parceira (PEN-004) e do provedor de
-            pagamento (PEN-006); até lá os botões de doação do jogo ficam desabilitados (IMPL-0002). Não há valores, doadores nem repasses para
-            mostrar.
-          </p>
+          <p>A gestão de doações está indisponível nesta sessão. Consulte o estado da integração em Sistema.</p>
         </Notice>
       )}
       <Notice state="pending" title="Indicadores">
