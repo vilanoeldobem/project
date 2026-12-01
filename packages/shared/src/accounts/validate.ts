@@ -81,9 +81,22 @@ export interface NgoPublicProfile extends NgoPresentation {
   city: string;
   website: string;
   contactEmail: string;
+  socialLinks?: NgoSocialLinks;
 }
 
+export const NGO_SOCIAL_NETWORKS = {
+  instagram: "Instagram",
+  facebook: "Facebook",
+  tiktok: "TikTok",
+  youtube: "YouTube",
+  linkedin: "LinkedIn",
+} as const;
+
+export type NgoSocialLinks = Partial<Record<keyof typeof NGO_SOCIAL_NETWORKS, string>>;
+
 export interface NgoApplication extends NgoPresentation {
+  socialLinks?: NgoSocialLinks;
+  publishPresentationOnApproval?: true;
   // 1. Dados da organização
   name: string;
   cnpj: string; // digits only
@@ -178,6 +191,21 @@ function validatePresentation(raw: Record<string, unknown>): { value: NgoPresent
   return { value, errors };
 }
 
+function validateSocialLinks(input: unknown): { links?: NgoSocialLinks; error?: string } {
+  if (input === undefined) return {};
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return { error: "Informe os links das redes sociais nos campos indicados." };
+  const links: NgoSocialLinks = {};
+  for (const network of Object.keys(NGO_SOCIAL_NETWORKS) as Array<keyof NgoSocialLinks>) {
+    const value = (input as Record<string, unknown>)[network];
+    if (value === undefined || (typeof value === "string" && !value.trim())) continue;
+    const { url } = validateExternalDonationUrl(value);
+    if (!url) return { error: `Informe um link HTTPS público e válido para ${NGO_SOCIAL_NETWORKS[network]}.` };
+    links[network] = url;
+  }
+  return { links };
+}
+
 export function validatePublicNgoProfile(raw: Record<string, unknown>): { value: NgoPublicProfile; errors: Errors<NgoPublicProfile> } {
   const presentation = validatePresentation(raw);
   const city = clean(raw.city, 60);
@@ -187,7 +215,9 @@ export function validatePublicNgoProfile(raw: Record<string, unknown>): { value:
   if (city.length < 2 || city.length > 60) errors.city = "Digite a cidade de atuação (2 a 60 caracteres).";
   if (website && !validateExternalDonationUrl(website).url) errors.website = "Informe um endereço HTTPS público da ONG.";
   if (contactEmail && (!EMAIL_RE.test(contactEmail) || contactEmail.length > 254)) errors.contactEmail = "Digite um e-mail institucional válido.";
-  return { value: { ...presentation.value, city, website, contactEmail }, errors };
+  const social = validateSocialLinks(raw.socialLinks);
+  if (social.error) errors.socialLinks = social.error;
+  return { value: { ...presentation.value, city, website, contactEmail, ...(social.links ? { socialLinks: social.links } : {}) }, errors };
 }
 
 export function validateApplication(
@@ -225,6 +255,10 @@ export function validateApplication(
     if (link.url) value.donationUrl = link.url;
     else errors.donationUrl = link.error;
   }
+  const social = validateSocialLinks(raw.socialLinks);
+  if (social.links) value.socialLinks = social.links;
+  if (social.error) errors.socialLinks = social.error;
+  if (raw.publishPresentationOnApproval === true) value.publishPresentationOnApproval = true;
   // An id of the plan in force (the square or a ring): never parsed, so a new ring needs no change here.
   if (!lotById(value.lotId)) errors.lotId = "Escolha um terreno disponível.";
   return { value, errors };
@@ -236,6 +270,8 @@ export const APPLICATION_STEP: Record<keyof NgoApplication, 1 | 2 | 3 | 4> = {
   cnpj: 1,
   openedOn: 1,
   city: 1,
+  socialLinks: 1,
+  publishPresentationOnApproval: 4,
   declarations: 2,
   fundsConfirmation: 2,
   summary: 3,

@@ -26,6 +26,8 @@ const ERROR_TEXT: Record<string, string> = {
   files_unavailable: "O armazenamento dos arquivos está indisponível. Tente concluir a exclusão novamente mais tarde.",
   stale_revision: "A organização enviou uma nova versão enquanto esta tela estava aberta. Revise a versão atual.",
   checks_required: "Marque as três verificações antes de aprovar.",
+  donation_link_unchecked: "Confira o link de doação informado pela ONG antes de aprovar.",
+  public_presentation_invalid: "Peça ajustes para a ONG corrigir os dados da apresentação.",
   files_disabled: "O envio de arquivos não está disponível agora.",
   no_application: "Envie a candidatura antes de anexar arquivos.",
   application_locked: "Os arquivos não podem ser alterados agora: a candidatura está em análise ou a organização já foi publicada.",

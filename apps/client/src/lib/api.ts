@@ -102,6 +102,7 @@ export interface PublicNgo {
   city?: string;
   website?: string | null;
   contactEmail?: string | null;
+  socialLinks?: import("@vila/shared/accounts/validate").NgoSocialLinks;
 }
 
 export const fetchPublicNgo = async (ngoId: string): Promise<PublicNgo | null> => {

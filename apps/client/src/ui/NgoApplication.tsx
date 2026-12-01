@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { type Application, lotNumber, STATUS_LABEL } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
-import type { ApplicationFile } from "@vila/shared/accounts/files";
+import { fileErrorText, type ApplicationFile, type FileCheck } from "@vila/shared/accounts/files";
 import { APPLICATION_STEP, formatBrDate, maskBrDate, NGO_TAGS, parseBrDate, type NgoApplication, validateApplication } from "@vila/shared/accounts/validate";
 import { LOTS } from "@vila/shared/game/world";
 
@@ -18,14 +18,15 @@ import { mapDots } from "../game/map";
 import { useVila } from "../game/store";
 import { api, ApiError, useAccount } from "../lib/account";
 import { fetchLots, type LotInfo } from "../lib/api";
+import { checkUpload, fileAccept, fileHint } from "../lib/files";
 import { Field } from "./Account";
 import { ApplicationFiles } from "./ApplicationFiles";
 import { VillageMap } from "./MapPanel";
-import { NgoPresentationFields } from "./NgoPresentationFields";
+import { NgoPresentationFields, NgoSocialLinksFields } from "./NgoPresentationFields";
 import { Panel, Status } from "./Panel";
 import { SheetFlow, SheetSection, SheetSteps } from "./sheet";
 
-const STEPS = ["Dados da organização", "Documentos e comprovações", "Resumo para análise", "Revisão e envio"] as const;
+const STEPS = ["Dados da organização", "Documentos e comprovações", "Apresentação pública", "Revisão e envio"] as const;
 
 const EMPTY: NgoApplication = {
   name: "",
@@ -46,6 +47,7 @@ export function initialApplication(app: Application | null, lotId?: string): Ngo
   const base = app ?? { ...EMPTY, lotId: lotId ?? "" };
   return {
     ...base,
+    publishPresentationOnApproval: true,
     paymentMethod: app?.ngoPayment?.method ?? app?.paymentMethod ?? "abacatepay",
     donationUrl: app?.ngoPayment?.donationUrl ?? app?.donationUrl ?? "",
   };
@@ -57,6 +59,7 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
   const [app, setApp] = useState<Application | null | undefined>(undefined);
   /** Metadata only (IMPL-0017); empty with uploads off or an API that does not know them. */
   const [files, setFiles] = useState<ApplicationFile[]>([]);
+  const [socialContractUploads, setSocialContractUploads] = useState(false);
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const load = useCallback(
@@ -64,6 +67,7 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
       api.application().then((r) => {
         setApp(r.application);
         setFiles(r.files ?? []);
+        setSocialContractUploads(r.socialContractUploads === true);
       }),
     []
   );
@@ -73,6 +77,14 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
     if (!user || blocked) return;
     load().catch((e) => setError(errorText(e)));
   }, [user, blocked, load]);
+  const waitingReview = app?.status === "submitted" || app?.status === "under_review";
+  useEffect(() => {
+    if (!user || blocked || !waitingReview) return;
+    const interval = window.setInterval(() => {
+      if (!document.hidden) void load().catch(() => undefined);
+    }, 5000);
+    return () => window.clearInterval(interval);
+  }, [user, blocked, waitingReview, load]);
 
   if (!user)
     return (
@@ -107,6 +119,7 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
       <ApplicationStatusView
         app={app}
         files={files}
+        socialContractUploads={socialContractUploads}
         onEdit={() => setEditing(true)}
         onFiles={(changed, revision) => {
           setFiles(changed);
@@ -116,7 +129,8 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
       />
     );
   return (
-    <Wizard initial={initialApplication(app, lotId)} saved={app} onDone={(application, attachments) => {
+    <Wizard initial={initialApplication(app, lotId)} saved={app} socialContractUploads={socialContractUploads}
+      hasContract={files.some((file) => file.kind === "social_contract")} onDone={(application, attachments) => {
       setApp(application);
       setFiles(attachments);
       setEditing(false);
@@ -128,12 +142,14 @@ export function NgoApplicationPanel({ lotId }: { lotId?: string }) {
 export function ApplicationStatusView({
   app,
   files,
+  socialContractUploads = false,
   onEdit,
   onFiles,
   onStale,
 }: {
   app: Application;
   files: ApplicationFile[];
+  socialContractUploads?: boolean;
   onEdit: () => void;
   onFiles: (files: ApplicationFile[], revision: number) => void;
   onStale: () => Promise<unknown>;
@@ -192,14 +208,19 @@ export function ApplicationStatusView({
           Gerenciar apresentação da casinha
         </button>
       )}
-      {filesOn && <ApplicationFiles status={app.status} files={files} onChange={onFiles} onStale={onStale} />}
+      {(filesOn || socialContractUploads) && (
+        <ApplicationFiles status={app.status} files={files} generalUploads={filesOn}
+          socialContractUploads={socialContractUploads} onChange={onFiles} onStale={onStale} />
+      )}
     </Panel>
   );
 }
 
-function Wizard({ initial, saved, onDone }: {
+function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: {
   initial: NgoApplication;
   saved: Application | null;
+  socialContractUploads: boolean;
+  hasContract: boolean;
   onDone: (a: Application, files: ApplicationFile[]) => void;
 }) {
   const [form, setForm] = useState<NgoApplication>(initial);
@@ -211,6 +232,9 @@ function Wizard({ initial, saved, onDone }: {
   const [error, setError] = useState("");
   const [checkSaved, setCheckSaved] = useState(false);
   const [notice, setNotice] = useState("");
+  const [contractFile, setContractFile] = useState<Extract<FileCheck, { ok: true }> | null>(null);
+  const [checkingContract, setCheckingContract] = useState(false);
+  const [contractError, setContractError] = useState("");
   const [lots, setLots] = useState<Record<string, LotInfo>>({});
   const filesOn = useAccount((s) => s.files);
   const refreshLots = useCallback(async () => {
@@ -228,6 +252,20 @@ function Wizard({ initial, saved, onDone }: {
   const { errors } = validate();
   const stepErrors = (n: number) => Object.fromEntries(Object.entries(errors).filter(([k]) => APPLICATION_STEP[k as keyof NgoApplication] === n));
   const set = <K extends keyof NgoApplication>(k: K, v: NgoApplication[K]) => setForm({ ...form, [k]: v });
+  const chooseContract = async (file: File) => {
+    setContractFile(null);
+    setContractError("");
+    setCheckingContract(true);
+    try {
+      const checked = await checkUpload("social_contract", file);
+      if (checked.ok) setContractFile(checked);
+      else setContractError(fileErrorText(checked.error, "social_contract"));
+    } catch {
+      setContractError("Não foi possível ler o arquivo. Escolha o PDF novamente.");
+    } finally {
+      setCheckingContract(false);
+    }
+  };
   const next = () => {
     const found = stepErrors(step);
     setShown(found);
@@ -243,6 +281,8 @@ function Wizard({ initial, saved, onDone }: {
         return;
       }
       if (application && (application.id !== saved?.id || application.revision !== saved.revision || application.status !== saved.status)) {
+        if (contractFile && !files?.some((file) => file.kind === "social_contract"))
+          useVila.getState().notify("Candidatura encontrada. Anexe o contrato social nos arquivos da candidatura.");
         onDone(application, files ?? []);
       } else {
         setCheckSaved(false);
@@ -265,9 +305,22 @@ function Wizard({ initial, saved, onDone }: {
     setBusy(true);
     setError("");
     setNotice("");
+    const owner = useAccount.getState().user?.id;
     try {
+      if (!owner || useAccount.getState().user?.id !== owner) throw new ApiError(409, "account_changed");
       const { application, files } = await api.submitApplication(value, saved?.revision ?? 0);
       if (!application) throw new ApiError(0, "network");
+      if (contractFile) {
+        try {
+          const sent = await api.uploadFile("social_contract", contractFile.type, contractFile.bytes, owner);
+          useVila.getState().notify("Candidatura e contrato social enviados.");
+          onDone({ ...application, revision: sent.revision }, [...(files ?? []), sent.file]);
+        } catch {
+          useVila.getState().notify("Candidatura enviada. Confira o contrato social na seção de arquivos.");
+          onDone(application, files ?? []);
+        }
+        return;
+      }
       useVila.getState().notify("Candidatura enviada! A administração da Vila vai analisar.");
       onDone(application, files ?? []);
     } catch (e) {
@@ -323,9 +376,10 @@ function Wizard({ initial, saved, onDone }: {
                 autoComplete="off"
               />
             </Field>
-            <Field label="Cidade da sede *" error={shown.city} hint="Usada na análise da candidatura; não aparece no perfil público.">
+            <Field label="Cidade da sede *" error={shown.city}>
               <input value={form.city} onChange={(e) => set("city", e.target.value)} maxLength={60} />
             </Field>
+            <NgoSocialLinksFields links={form.socialLinks} error={shown.socialLinks} onChange={(links) => set("socialLinks", links)} />
           </>
         )}
         {step === 2 && (
@@ -383,17 +437,37 @@ function Wizard({ initial, saved, onDone }: {
             >
               <textarea value={form.fundsConfirmation} onChange={(e) => set("fundsConfirmation", e.target.value)} maxLength={1000} rows={4} />
             </Field>
+            {socialContractUploads && (
+              hasContract ? <p className="note">O contrato social já está anexado à candidatura.</p> : (
+                <Field label="Contrato social (PDF, opcional)" hint={fileHint("social_contract")} error={contractError}>
+                  <input type="file" accept={fileAccept("social_contract")} disabled={checkingContract} onChange={(event) => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = "";
+                    if (file) void chooseContract(file);
+                  }} />
+                </Field>
+              )
+            )}
+            {contractFile && (
+              <div className="actions">
+                <p className="note">Arquivo selecionado para envio com a candidatura.</p>
+                <button type="button" className="btn btn--small" onClick={() => {
+                  setContractFile(null);
+                  setContractError("");
+                }}>Retirar seleção</button>
+              </div>
+            )}
             {filesOn ? (
               <p className="note">Depois de enviar a candidatura, você pode anexar o logo e documentos na tela da candidatura. É opcional.</p>
-            ) : (
+            ) : !socialContractUploads && (
               <p className="note">Os documentos serão pedidos pela administração durante a análise. Não envie documentos por aqui.</p>
             )}
           </>
         )}
         {step === 3 && (
           <>
-            <p className="note">A equipe usa estes dados para analisar a candidatura. Após a aprovação, você poderá revisar e publicar a apresentação da casinha.</p>
-            <NgoPresentationFields value={form} errors={shown} onChange={patch => setForm(current => ({ ...current, ...patch }))} summaryLabel="Resumo para análise *" />
+            <p className="note">Após a aprovação, a cidade, as redes sociais e a apresentação abaixo aparecem na casinha da ONG.</p>
+            <NgoPresentationFields value={form} errors={shown} onChange={patch => setForm(current => ({ ...current, ...patch }))} summaryLabel="Resumo público *" />
           </>
         )}
         {step === 4 && (
@@ -445,7 +519,7 @@ function Wizard({ initial, saved, onDone }: {
               <dt>Comprovação de recebimento</dt>
               <dd>{form.fundsConfirmation}</dd>
             </dl>
-            <p className="note">Depois do envio: análise administrativa. A casa só é publicada na Vila se a candidatura for aprovada.</p>
+            <p className="note">Ao enviar, você autoriza a publicação da apresentação e das redes sociais na casinha se a candidatura for aprovada.</p>
           </>
         )}
         {error && <p className="form__error" role="alert">{error}</p>}
@@ -461,7 +535,7 @@ function Wizard({ initial, saved, onDone }: {
               {busy ? "Conferindo…" : "Conferir candidatura salva"}
             </button>
           ) : step < 4 ? (
-            <button type="button" className="btn btn--primary" onClick={next}>
+            <button type="button" className="btn btn--primary" disabled={checkingContract} onClick={next}>
               Continuar
             </button>
           ) : (

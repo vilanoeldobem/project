@@ -22,6 +22,7 @@ export const fileAccept = (kind: FileKind): string => FILE_RULES[kind].types.joi
 /** What a file of this kind may be, for the hint under its input. */
 export function fileHint(kind: FileKind): string {
   const rule = FILE_RULES[kind];
+  if (kind === "social_contract") return `PDF de até ${fileSize(rule.maxBytes)}, disponível apenas para você e a equipe da Vila.`;
   const labels = rule.types.map(fileTypeLabel);
   const formats = `${labels.slice(0, -1).join(", ")} ou ${labels[labels.length - 1]}, até ${fileSize(rule.maxBytes)}`;
   return kind === "logo" ? `${formats}, com ${rule.minSide} a ${rule.maxSide} pixels em cada lado.` : `${formats} cada. A candidatura pode ter até ${rule.maxCount} documentos.`;

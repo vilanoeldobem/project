@@ -2,13 +2,12 @@
  * Files of an NGO application (IMPL-0017): the logo and the supporting documents kept in R2. Rules and file
  * inspection shared by the API (the authority) and the browser apps (early feedback before an upload).
  *
- * PROPOSTA: the kinds, limits and accepted formats below. The list of documents an NGO must send is PENDENTE
- * (PEN-019), so nothing here names or requires a document: an application may carry up to five optional ones.
+ * Contracts and supporting documents are optional. The social contract is a separate private PDF.
  *
  * Pure: bytes in, bytes out. No DOM, no Workers runtime.
  */
 
-export const FILE_KINDS = ["logo", "document"] as const;
+export const FILE_KINDS = ["logo", "document", "social_contract"] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
 export const FILE_TYPES = ["image/png", "image/jpeg", "application/pdf"] as const;
@@ -30,6 +29,7 @@ export const FILE_RULES: Record<FileKind, FileRule> = {
   logo: { maxBytes: 512 * 1024, maxCount: 1, types: ["image/png", "image/jpeg"], minSide: 64, maxSide: 1024 },
   // Private: only the applicant and the admins ever read them.
   document: { maxBytes: 5 * 1024 * 1024, maxCount: 5, types: ["application/pdf", "image/png", "image/jpeg"], minSide: 1, maxSide: 8192 },
+  social_contract: { maxBytes: 5 * 1024 * 1024, maxCount: 1, types: ["application/pdf"], minSide: 1, maxSide: 1 },
 };
 
 export const FILE_EXTENSION: Record<FileType, string> = { "image/png": "png", "image/jpeg": "jpg", "application/pdf": "pdf" };
@@ -58,8 +58,10 @@ export const filesEditable = (status: string): boolean => (FILES_EDITABLE_STATUS
 export const filesRemovable = (status: string): boolean => filesEditable(status) || status === "withdrawn";
 
 /** Download name built from what the API knows: "logo.png", "documento-2.pdf" (`position` counts from 1). */
-export const fileDownloadName = (file: Pick<ApplicationFile, "kind" | "contentType">, position = 1): string =>
-  `${file.kind === "logo" ? "logo" : `documento-${position}`}.${FILE_EXTENSION[file.contentType]}`;
+export const fileDownloadName = (file: Pick<ApplicationFile, "kind" | "contentType">, position = 1): string => {
+  if (file.kind === "social_contract") return "contrato-social.pdf";
+  return `${file.kind === "logo" ? "logo" : `documento-${position}`}.${FILE_EXTENSION[file.contentType]}`;
+};
 
 export const isFileKind = (v: unknown): v is FileKind => typeof v === "string" && (FILE_KINDS as readonly string[]).includes(v);
 export const isFileType = (v: unknown): v is FileType => typeof v === "string" && (FILE_TYPES as readonly string[]).includes(v);
@@ -317,6 +319,7 @@ export function fileErrorText(code: FileError, kind: FileKind): string {
   const rule = FILE_RULES[kind];
   switch (code) {
     case "file_type":
+      if (kind === "social_contract") return "Envie o contrato social em PDF.";
       return kind === "logo" ? "Envie o logo em PNG ou JPEG." : "Envie o documento em PDF, PNG ou JPEG.";
     case "file_empty":
       return "O arquivo está vazio.";
@@ -325,6 +328,7 @@ export function fileErrorText(code: FileError, kind: FileKind): string {
     case "file_mismatch":
       return "O conteúdo do arquivo não corresponde ao formato informado.";
     case "file_invalid":
+      if (kind === "social_contract") return "Não foi possível ler o PDF. Exporte o contrato de novo e tente outra vez.";
       return "Não foi possível ler a imagem. Exporte o arquivo de novo e tente outra vez.";
     case "image_too_small":
       return `A imagem precisa ter pelo menos ${rule.minSide} × ${rule.minSide} pixels.`;
@@ -346,6 +350,12 @@ export function checkFile(kind: FileKind, declaredType: string, bytes: Uint8Arra
   if (bytes.length === 0) return { ok: false, error: "file_empty" };
   if (bytes.length > rule.maxBytes) return { ok: false, error: "file_too_large" };
   if (sniffFileType(bytes) !== declaredType) return { ok: false, error: "file_mismatch" };
+  if (kind === "social_contract") {
+    const header = String.fromCharCode(...bytes.subarray(0, 12));
+    const end = String.fromCharCode(...bytes.subarray(-1024));
+    if (!/^%PDF-[12]\.[0-9](?:\r|\n)/.test(header) || !/%%EOF[\t\r\n ]*$/.test(end))
+      return { ok: false, error: "file_invalid" };
+  }
   if (declaredType === "application/pdf") return { ok: true, type: declaredType, bytes };
   const image = cleanImage(bytes, declaredType);
   if (!image) return { ok: false, error: "file_invalid" };

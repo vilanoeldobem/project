@@ -120,6 +120,57 @@ beforeEach(() => {
   env = { DB: db, FILES: r2, ENVIRONMENT: "test", ALLOWED_ORIGINS: ORIGIN, ACCOUNTS_ENABLED: "true", NGO_FILES_ENABLED: "true" };
 });
 
+it("migrates existing files and keeps the new PDF and social links private with general uploads off", async () => {
+  db = createD1({ upTo: 17 });
+  env.DB = db;
+  const a = await applicant();
+  const legacy = await upload(a, "document", pdf(), "application/pdf");
+  expect(legacy.status).toBe(201);
+  db.migrate("0018_ngo_application_social_links_and_contract.sql");
+  expect(rows()).toMatchObject([{ id: legacy.body.file.id, kind: "document" }]);
+
+  const admin = await asAdmin();
+  await decide(a.ngoId, "request_changes", admin);
+  env.NGO_FILES_ENABLED = "false";
+  env.NGO_SOCIAL_CONTRACT_ENABLED = "true";
+  const socialLinks = { instagram: "https://instagram.example/ong-teste/" };
+  const unsafe = await call("POST", "/ngo/application", {
+    ...APP, accountId: a.user.id, socialLinks: { instagram: "javascript:alert(0)" },
+  }, a.cookie);
+  expect(unsafe.status).toBe(400);
+  expect(unsafe.body.fields).toHaveProperty("socialLinks");
+  expect((await call("POST", "/ngo/application", { ...APP, accountId: a.user.id, socialLinks }, a.cookie)).status).toBe(200);
+
+  expect((await upload(a, "document", pdf(), "application/pdf")).status).toBe(404);
+  expect((await upload(a, "social_contract", png(), "image/png")).status).toBe(415);
+  expect((await upload(a, "social_contract", png(), "application/pdf")).body.error).toBe("file_mismatch");
+  expect((await upload(a, "social_contract", new TextEncoder().encode("%PDF-arquivo"), "application/pdf")).body.error).toBe("file_invalid");
+  const sent = await upload(a, "social_contract", pdf("contrato ficticio"), "application/pdf");
+  expect(sent.status).toBe(201);
+  expect((await upload(a, "social_contract", pdf(), "application/pdf")).status).toBe(409);
+  const file = sent.body.file;
+  const own = await call("GET", "/ngo/application", undefined, a.cookie);
+  expect(own.body).toMatchObject({ socialContractUploads: true, application: { socialLinks }, files: expect.arrayContaining([file]) });
+  const detail = await call("GET", `/admin/applications/${a.ngoId}`, undefined, admin.cookie);
+  expect(detail.body).toMatchObject({ socialContractUploads: true, application: { socialLinks }, files: expect.arrayContaining([file]) });
+  const stranger = await signUp("bia", "bia@example.com");
+  expect((await send("GET", `/ngo/application/files/${file.id}`, { cookie: stranger.cookie })).status).toBe(404);
+  const ownerDownload = await send("GET", `/ngo/application/files/${file.id}`, { cookie: a.cookie });
+  expect(ownerDownload.status).toBe(200);
+  expect(ownerDownload.headers.get("Content-Disposition")).toBe("attachment");
+  const adminDownload = await send("GET", `/admin/applications/${a.ngoId}/files/${file.id}`, { cookie: admin.cookie });
+  expect(adminDownload.status).toBe(200);
+  expect(audits("ngo.file_read")).toMatchObject([{ detail: JSON.stringify({ kind: "social_contract", file: file.id }) }]);
+  expect((await decide(a.ngoId, "approve", admin)).status).toBe(200);
+  const published = await call("GET", `/ngos/${a.ngoId}`, undefined, undefined, null);
+  expect(published.status).toBe(200);
+  expect(JSON.stringify(published.body)).not.toContain(socialLinks.instagram);
+  expect((await send("GET", `/ngos/${a.ngoId}/files/${file.id}`, { origin: null })).status).toBe(404);
+  expect((await eraseAccount(a)).status).toBe(204);
+  expect(rows()).toHaveLength(0);
+  expect(r2.objects.size).toBe(0);
+});
+
 describe("feature flag", () => {
   it("is off in production and on in local development, and the bucket is bound", () => {
     expect(productionVar("NGO_FILES_ENABLED")).toBe("false");

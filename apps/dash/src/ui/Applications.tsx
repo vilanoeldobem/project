@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { APPLICATION_STATUSES, type ApplicationDetail, type ApplicationStatus, lotNumber, type ReviewAction, STATUS_LABEL } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 import type { ApplicationFile } from "@vila/shared/accounts/files";
-import { NGO_TAGS, formatBrDate, type NgoTag } from "@vila/shared/accounts/validate";
+import { NGO_SOCIAL_NETWORKS, NGO_TAGS, formatBrDate, type NgoSocialLinks, type NgoTag } from "@vila/shared/accounts/validate";
 
 import { downloadDocument } from "../lib/files";
 import { actionText, dateTime, FILE_TYPE_LABEL, fileSize } from "../lib/format";
@@ -198,18 +198,24 @@ export function Review({
   /** The admin confirmed that a withdrawal cannot be undone here. */
   const [understood, setUnderstood] = useState(false);
   const [checks, setChecks] = useState({ cnpj: false, year: false, funds: false });
+  const [checkedCheckout, setCheckedCheckout] = useState("");
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [done, setDone] = useState("");
   const [busy, setBusy] = useState(false);
   const a = d.application;
+  const checkout = a.publishPresentationOnApproval && a.paymentMethod === "external_link" ? a.donationUrl ?? "" : null;
+  const checkoutVerified = Boolean(checkout && checkedCheckout === checkout);
   const deleting = d.applicant?.deletionPending === true;
   const decide = async (action: ReviewAction) => {
     setBusy(true);
     setError("");
     setFieldError("");
     setDone("");
-    const result = await sendDecision(api, id, d, action, note, { activeCnpj: checks.cnpj, oneYear: checks.year, fundsConfirmable: checks.funds });
+    const result = await sendDecision(api, id, d, action, note, {
+      activeCnpj: checks.cnpj, oneYear: checks.year, fundsConfirmable: checks.funds,
+      ...(checkoutVerified && checkout ? { externalDonationUrl: checkout } : {}),
+    });
     if (result.ok) {
       onDetail(result.detail);
       setNote("");
@@ -220,6 +226,7 @@ export function Review({
       if (result.stale) {
         onDetail(result.detail);
         setChecks({ cnpj: false, year: false, funds: false });
+        setCheckedCheckout("");
       }
       setFieldError((result.error as { fields?: Record<string, string> }).fields?.note ?? "");
       setError(errorText(result.error));
@@ -247,7 +254,7 @@ export function Review({
     setBusy(false);
   };
   const open = a.status === "submitted" || a.status === "under_review";
-  const verified = checks.cnpj && checks.year && checks.funds;
+  const verified = checks.cnpj && checks.year && checks.funds && (checkout === null || checkoutVerified);
   return (
     <>
       <p className="detail__meta">
@@ -269,6 +276,18 @@ export function Review({
         <dd>{a.city}</dd>
         <dt>Confirmação dos recursos</dt>
         <dd>{a.fundsConfirmation}</dd>
+        {a.socialLinks && Object.keys(a.socialLinks).length > 0 && (
+          <>
+            <dt>Redes sociais informadas</dt>
+            <dd>
+              <ul>
+                {(Object.entries(a.socialLinks) as Array<[keyof NgoSocialLinks, string]>).map(([network, url]) => (
+                  <li key={network}><strong>{NGO_SOCIAL_NETWORKS[network]}</strong> · {url}</li>
+                ))}
+              </ul>
+            </dd>
+          </>
+        )}
         {!donationsOn && a.paymentMethod && (
           <>
             <dt>Meio de recebimento solicitado</dt>
@@ -325,6 +344,13 @@ export function Review({
         ))}
         <p className="muted">Ao aprovar, as três confirmações ficam registradas no histórico da decisão.</p>
       </fieldset>
+      {open && checkout !== null && (
+        <label className="check">
+          <input type="checkbox" disabled={deleting || !checkout} checked={checkoutVerified}
+            onChange={(event) => setCheckedCheckout(event.target.checked ? checkout : "")} />
+          Conferi que o checkout informado recebe doações para esta ONG.
+        </label>
+      )}
       {(open || a.status === "changes_requested") && (
         <>
           <Field label="Mensagem para a organização (obrigatória para pedir ajustes ou não aprovar)" error={fieldError}>
@@ -452,7 +478,7 @@ function Files({ applicationId, d, enabled, accountId, onDetail }: { application
   // An API older than IMPL-0017 sends no `files`.
   const files = d.files ?? [];
   const logo = files.find((f) => f.kind === "logo");
-  const documents = files.filter((f) => f.kind === "document");
+  const documents = files.filter((f) => f.kind !== "logo");
   const deleting = d.applicant?.deletionPending === true;
   /** The logo removal: its confirmation is open, the request is out, and what it answered. */
   const [confirming, setConfirming] = useState(false);
@@ -492,7 +518,7 @@ function Files({ applicationId, d, enabled, accountId, onDetail }: { application
   return (
     <>
       <h2>Arquivos</h2>
-      {!enabled && (
+      {!enabled && !d.socialContractUploads && (
         <Notice state="files-off" title="Envio de arquivos desligado" tone="warn">
           <p>
             O envio de arquivos está desligado nesta API (<code>NGO_FILES_ENABLED</code>, ou o armazenamento não está configurado): as
@@ -500,7 +526,7 @@ function Files({ applicationId, d, enabled, accountId, onDetail }: { application
           </p>
         </Notice>
       )}
-      {!enabled && files.length === 0 ? null : files.length === 0 ? (
+      {!enabled && !d.socialContractUploads && files.length === 0 ? null : files.length === 0 ? (
         <p className="muted" data-state="empty">
           Nenhum arquivo enviado.
         </p>
@@ -631,6 +657,7 @@ function LogoPreview({ applicationId, file }: { applicationId: string; file: App
 function DocumentRow({ applicationId, file, position }: { applicationId: string; file: ApplicationFile; position: number }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const name = file.kind === "social_contract" ? "Contrato social" : `Documento ${position}`;
   const download = async () => {
     setBusy(true);
     setError("");
@@ -645,9 +672,9 @@ function DocumentRow({ applicationId, file, position }: { applicationId: string;
   return (
     <li data-file="document">
       <span>
-        <strong>Documento {position}</strong> <span className="muted">{fileFacts(file)}</span>
+        <strong>{name}</strong> <span className="muted">{fileFacts(file)}</span>
       </span>
-      <button className="btn btn--small" disabled={busy} aria-label={`Baixar documento ${position}`} onClick={() => void download()}>
+      <button className="btn btn--small" disabled={busy} aria-label={`Baixar ${name.toLowerCase()}`} onClick={() => void download()}>
         {busy ? "Baixando…" : "Baixar"}
       </button>
       {error && (

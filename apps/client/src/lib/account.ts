@@ -75,6 +75,7 @@ export const api = {
       withdrawal?: boolean;
       moderation?: Partial<ModerationConfig>;
       donations?: boolean;
+      externalDonations?: boolean;
       localAccountActions?: boolean;
       stagingAccountActions?: boolean;
     }>("GET", "/config", undefined, {}, accountActionFlag() ? AbortSignal.timeout(5000) : undefined),
@@ -92,7 +93,7 @@ export const api = {
   postEvents: (owner: string, events: Array<{ missionId: string; eventId: string }>) =>
     call<{ progress: Progress }>("POST", "/progress/events", { accountId: owner, events }),
   /** `files` is missing in the answer of an API older than IMPL-0017. */
-  application: () => call<Pick<OwnApplication, "application"> & { files?: ApplicationFile[] }>("GET", "/ngo/application"),
+  application: () => call<Omit<OwnApplication, "files"> & { files?: ApplicationFile[] }>("GET", "/ngo/application"),
   submitApplication: (a: NgoApplication, revision: number) =>
     call<{ application: Application; files?: ApplicationFile[] }>("POST", "/ngo/application", { ...a, accountId: accountId(), revision }),
   ngoPublicProfile: (signal?: AbortSignal) => call<{ profile: OwnNgoPublicProfile }>("GET", "/ngo/public-profile", undefined, {}, signal),
@@ -104,8 +105,8 @@ export const api = {
    * Sends a file of the caller's application (IMPL-0017): the body is the file itself, so the account goes in a
    * header. (The copy is for `fetch`, which takes a view of a plain `ArrayBuffer` only.)
    */
-  uploadFile: (kind: FileKind, type: FileType, bytes: Uint8Array) =>
-    request("POST", `/ngo/application/files?kind=${kind}`, { Accept: "application/json", "Content-Type": type, "X-Vila-Account": accountId() }, new Uint8Array(bytes)).then(
+  uploadFile: (kind: FileKind, type: FileType, bytes: Uint8Array, owner = accountId()) =>
+    request("POST", `/ngo/application/files?kind=${kind}`, { Accept: "application/json", "Content-Type": type, "X-Vila-Account": owner }, new Uint8Array(bytes)).then(
       (res) => res.json() as Promise<FileUploaded>
     ),
   deleteFile: (id: string) => call<{ revision: number }>("DELETE", `/ngo/application/files/${id}`, undefined, { "X-Vila-Account": accountId() }),
@@ -142,6 +143,7 @@ interface AccountState {
   presenceModeration: boolean;
   /** Donations turned on by the API (`/config`, IMPL-0023, PROPOSTA); the donation panels stay disabled when false. */
   donations: boolean;
+  externalDonations: boolean;
   user: Me | null;
   ready: boolean;
   configReady: boolean;
@@ -158,6 +160,7 @@ export const useAccount = create<AccountState>((set) => ({
   withdrawal: false,
   presenceModeration: false,
   donations: false,
+  externalDonations: false,
   user: null,
   ready: false,
   configReady: false,
@@ -511,7 +514,7 @@ async function readStartup() {
       throw new ApiError(503, "unknown");
     }
     configRead = true;
-    const { accounts, files, withdrawal, moderation, donations } = config;
+    const { accounts, files, withdrawal, moderation, donations, externalDonations } = config;
     const requireAccount = actionFlag && config[actionFlag] === true && (actionFlag !== "stagingAccountActions" || accounts === true);
     if (useAccount.getState().actionConfigUnavailable) {
       const vila = useVila.getState();
@@ -532,6 +535,7 @@ async function readStartup() {
       presenceModeration: accounts && moderation?.presence === true,
       // Public donation information remains available independently of authenticated Pix issuance.
       donations: donations === true,
+      externalDonations: externalDonations === true,
     });
     if ((!accounts || !donations) && discardUnsentDrafts()) {
       useVila.getState().notify("A emissão de Pix está indisponível. Você pode continuar explorando a Vila.");

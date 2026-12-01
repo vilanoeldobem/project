@@ -418,7 +418,7 @@ await a.getByLabel("Nome da organização *").fill(`Associação Teste ${run}`);
 await a.getByLabel(/^CNPJ \*/).fill(cnpj());
 await a.getByLabel("Data de abertura do CNPJ *").fill("20/05/2019");
 await a.getByLabel("Cidade da sede *").fill("Olinda");
-if (!(await visible(a.getByText("Usada na análise da candidatura; não aparece no perfil público."), API_WAIT))) errors.push("applicant: private-city explanation missing");
+await a.getByLabel("Instagram", { exact: true }).fill("https://instagram.example/ong-teste");
 await click(a.getByRole("button", { name: "Continuar" }));
 // Step 2 must refuse to continue without the three declarations.
 await click(a.getByRole("button", { name: "Continuar" }));
@@ -436,8 +436,8 @@ if (await paymentUrl.count()) errors.push("applicant: AbacatePay kept the extern
 await paymentMode.selectOption("external_link");
 if ((await paymentUrl.inputValue()) !== "https://example.org/doar") errors.push("applicant: toggling payment mode lost the draft link");
 await click(a.getByRole("button", { name: "Continuar" }));
-await a.getByLabel("Resumo para análise *").fill("Oficinas de leitura para crianças do bairro.");
-if (!(await visible(a.getByText(/Após a aprovação, você poderá revisar e publicar a apresentação da casinha/), API_WAIT))) errors.push("applicant: separate public presentation disclosure missing");
+await a.getByLabel("Resumo público *").fill("Oficinas de leitura para crianças do bairro.");
+if (!(await visible(a.getByText(/Após a aprovação, a cidade, as redes sociais e a apresentação abaixo aparecem na casinha da ONG/), API_WAIT))) errors.push("applicant: automatic public presentation disclosure missing");
 await a.getByLabel("Sobre a organização *").fill("Atendemos crianças de 6 a 12 anos com reforço escolar, leitura e atividades culturais no contraturno escolar.");
 await click(a.getByRole("button", { name: "Crianças" }));
 await click(a.getByRole("button", { name: "Educação" }));
@@ -643,6 +643,8 @@ await reviewStatus("submitted");
 const approve = b.getByRole("button", { name: "Aprovar", exact: true });
 if (!(await approve.isDisabled({ timeout: API_WAIT }))) errors.push("admin: approve enabled before the checks");
 for (const label of ["CNPJ ativo (consultado na Receita Federal)", "Pelo menos 1 ano de existência", "Forma confiável de confirmar os recursos"]) await b.getByLabel(label).check();
+if (!(await approve.isDisabled())) errors.push("admin: approve enabled before the external checkout check");
+await b.getByLabel("Conferi que o checkout informado recebe doações para esta ONG.").check();
 await approve.click();
 await reviewStatus("published");
 const expectedApproved = approvedBefore + 1;
@@ -668,6 +670,11 @@ await b.screenshot({ path: `${out}accounts-4b-dash-users.png`, fullPage: true })
 const lots = await (await fetch(`${apiUrl}/lots`)).json();
 const lot = lots.lots.find((l) => l.id === lotValue);
 if (lot?.state !== "published" || !lot.ngo_name?.includes(run)) errors.push(`public: lot ${lotValue} not published (${JSON.stringify(lot)})`);
+if (lot?.ngo_id) {
+  const { ngo } = await (await fetch(`${apiUrl}/ngos/${lot.ngo_id}`)).json();
+  if (ngo?.summary !== "Oficinas de leitura para crianças do bairro." || ngo.socialLinks?.instagram !== "https://instagram.example/ong-teste")
+    errors.push("public: approval did not publish the presentation and social link");
+}
 if (filesOn && !lot?.ngo_logo) errors.push(`public: lot ${lotValue} has no logo path`);
 // Close the applicant and admin pages first: three software-rendered WebGL canvases at once starve the
 // renderer here (frame p95 over 300 ms on SwiftShader) and the final screenshot times out.

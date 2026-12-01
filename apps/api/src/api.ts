@@ -119,6 +119,8 @@ export interface Env {
   FILES?: R2Bucket;
   /** "true" turns on NGO logo and document uploads (PROPOSTA; PEN-019). Needs `FILES` and ACCOUNTS_ENABLED. Off in production. */
   NGO_FILES_ENABLED?: string;
+  NGO_SOCIAL_CONTRACT_ENABLED?: string;
+  NGO_EXTERNAL_DONATIONS_ENABLED?: string;
   /** "true" turns on donations and the AbacatePay reconciliation (PROPOSTA; IMPL-0023, PEN-004/PEN-006/PEN-026). Off in production. */
   DONATIONS_ENABLED?: string;
   /** Opt-in local rehearsal of the account rules requested in #65. */
@@ -344,6 +346,7 @@ async function route(request: Request, env: Env): Promise<Response> {
           residentialPlots: residentialPlotsEnabled(env),
           // Public lookup, external redirects and reconciliation work independently of the account feature.
           donations: env.DONATIONS_ENABLED === "true",
+          ...(env.NGO_EXTERNAL_DONATIONS_ENABLED === "true" ? { externalDonations: true } : {}),
           ...(rehearsesAccountActions(env) ? { [env.ENVIRONMENT === "staging" ? "stagingAccountActions" : "localAccountActions"]: true } : {}),
           // Levels of the NGO buildings (IMPL-0032, PROPOSTA): a projection of the donations, on only with them.
           ngoLevels: ngoLevelsEnabled(env),
@@ -386,7 +389,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (
       (accountRequest || serverRequest || donationRequest) &&
       err instanceof Error &&
-      (profileTableMissing(err) || /no such column: (?:[a-z_]+\.)?(?:files_deleting|file_write_token|blocked|hold_reason)\b|no such table: (?:ngo_withdrawals|moderation_tickets|donation_settings|ngo_payment_configs|donations|donation_redirects|abacatepay_webhook_events|donation_intents|abacatepay_pending_events)\b|has no column named hold_reason\b/i.test(err.message))
+      (profileTableMissing(err) || /no such column: (?:[a-z_]+\.)?(?:files_deleting|file_write_token|blocked|hold_reason|social_links|publish_presentation_on_approval)\b|no such table: (?:ngo_withdrawals|moderation_tickets|donation_settings|ngo_payment_configs|donations|donation_redirects|abacatepay_webhook_events|donation_intents|abacatepay_pending_events)\b|has no column named hold_reason\b/i.test(err.message))
     )
       return errorResponse(new HttpError(503, "schema_outdated"));
     // Never log request parameters or personal data; only the route and the error type.

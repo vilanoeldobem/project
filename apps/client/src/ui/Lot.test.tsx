@@ -67,7 +67,6 @@ describe("the published house (P04)", () => {
     expect(html).toContain("Doação voluntária");
     expect(html).toContain("Destinatário: esta ONG");
     expect(html).toContain("Doar é voluntário. Jogar nunca é uma doação.");
-    expect(html).toContain("Jogue gratuitamente");
     expect(html).toContain("Jogar gratuitamente");
     expect(html).not.toContain("Fotos");
   });

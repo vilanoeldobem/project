@@ -16,7 +16,7 @@ import { validateApplication, type NgoApplication } from "@vila/shared/accounts/
 
 import { newId } from "./crypto";
 import { readNgoPayment } from "./donations";
-import { noFilesTable } from "./files";
+import { noFilesTable, socialContractBucket } from "./files";
 import type { ApplicationFile } from "@vila/shared/accounts/files";
 import { HttpError, json, NO_STORE, readJson } from "./http";
 import { assertAccount, requireUser } from "./session";
@@ -31,6 +31,8 @@ export interface NgoRow {
   summary: string;
   description: string;
   funds_confirmation: string;
+  social_links?: string;
+  publish_presentation_on_approval?: number;
   declarations: string;
   tags: string;
   projects: string;
@@ -61,6 +63,8 @@ export const applicationView = (r: NgoRow) => ({
   summary: r.summary,
   description: r.description,
   fundsConfirmation: r.funds_confirmation,
+  ...(r.social_links && r.social_links !== "{}" ? { socialLinks: JSON.parse(r.social_links) as NgoApplication["socialLinks"] } : {}),
+  ...(r.publish_presentation_on_approval === 1 ? { publishPresentationOnApproval: true as const } : {}),
   declarations: JSON.parse(r.declarations ?? "{}") as NgoApplication["declarations"],
   tags: JSON.parse(r.tags ?? "[]") as string[],
   projects: JSON.parse(r.projects ?? "[]") as NgoApplication["projects"],
@@ -109,7 +113,11 @@ export async function applicationSnapshot(env: Env, value: string, byOwner = fal
 export async function getApplication(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
   const { row, files } = await applicationSnapshot(env, user.id, true);
-  return json({ application: row ? await privateApplicationView(env, row) : null, files }, { headers: NO_STORE });
+  return json({
+    application: row ? await privateApplicationView(env, row) : null,
+    files,
+    ...(socialContractBucket(env) ? { socialContractUploads: true } : {}),
+  }, { headers: NO_STORE });
 }
 
 export async function submitApplication(request: Request, env: Env, today = new Date()): Promise<Response> {
@@ -201,6 +209,15 @@ export async function submitApplication(request: Request, env: Env, today = new 
       `INSERT INTO audit_events (id, actor, action, subject, detail) SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM ngos WHERE ${applied})`
     ).bind(newId(), user.id, current ? "ngo.resubmit" : "ngo.submit", `ngo:${ngoId}`, JSON.stringify({ lot: value.lotId, revision }), ...appliedParams)
   );
+  if (value.socialLinks) {
+    statements.push(
+      db.prepare(`UPDATE ngos SET social_links = ? WHERE ${applied}`).bind(JSON.stringify(value.socialLinks), ...appliedParams)
+    );
+  }
+  if (value.publishPresentationOnApproval || current?.publish_presentation_on_approval === 1) {
+    statements.push(db.prepare(`UPDATE ngos SET publish_presentation_on_approval = ? WHERE ${applied}`)
+      .bind(value.publishPresentationOnApproval ? 1 : 0, ...appliedParams));
+  }
   // Save the requested method for review even when the payment routes are disabled.
   if (donationsEnabled || body.paymentMethod !== undefined) {
     const method = value.paymentMethod ?? "abacatepay";

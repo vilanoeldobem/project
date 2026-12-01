@@ -7,7 +7,7 @@ import { validatePublicNgoProfile, type Errors, type NgoPublicProfile } from "@v
 import { useVila } from "../game/store";
 import { api, ApiError, useAccount } from "../lib/account";
 import { Field } from "./Account";
-import { NgoPresentationFields } from "./NgoPresentationFields";
+import { NgoPresentationFields, NgoSocialLinksFields } from "./NgoPresentationFields";
 import { Panel } from "./Panel";
 import { SheetSection } from "./sheet";
 
@@ -88,6 +88,8 @@ function Editor({ owner, onPublished }: { owner: string | null; onPublished: () 
               <Field label="E-mail institucional (opcional)" error={errors.contactEmail}>
                 <input type="email" value={fields.contactEmail} maxLength={254} onChange={event => change({ contactEmail: event.target.value })} />
               </Field>
+              <NgoSocialLinksFields links={fields.socialLinks} error={errors.socialLinks}
+                onChange={(links) => change({ socialLinks: links })} />
             </fieldset>
           </SheetSection>
           <button type="submit" className="btn btn--primary" disabled={saving}>{saving ? "Publicando…" : "Publicar apresentação"}</button>

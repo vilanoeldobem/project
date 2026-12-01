@@ -1,5 +1,6 @@
 // Run with Node from this worktree. A local Vite fixture mounts the game's actual panels; the API and link are synthetic.
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -55,7 +56,7 @@ try {
     const context = await browser.newContext({serviceWorkers:"block"});
     const page = await context.newPage();
     page.setDefaultTimeout(25_000);
-    const errors = [], requests = [], visited = [];
+    const errors = [], requests = [], visited = [], checkoutVisits = [];
     let configUnavailable = staging;
     page.on("pageerror", e => { errors.push(e.message); console.error("Browser:", e.message); });
     const user = { id: "player-a", nickname: "Alice", name: "Alice Teste", email:"a@example.invalid", city:"Vila", role:"player" };
@@ -67,13 +68,15 @@ try {
         localStorage.setItem("seeded","1");
         localStorage.setItem("vila.progress.v2",JSON.stringify(initial));
       }
-      window.open = url => { window.reviewWindows.push(url); return null; };
-      window.reviewWindows = [];
     },{initial, origin});
     if (staging) await context.routeWebSocket("**/*", socket => socket.close());
     await context.route("**/*",async route=>{
       const req = route.request();
       const url = new URL(req.url());
+      if (url.href === "https://example.invalid/ong" && req.isNavigationRequest()) {
+        checkoutVisits.push(url.href);
+        return route.fulfill({ status: 200, contentType: "text/html", body: "<title>Checkout de teste</title>" });
+      }
       if (url.origin === origin) {
         if (!staging) return route.continue();
         const asset = await fetch(local + url.pathname + url.search);
@@ -107,6 +110,11 @@ try {
       await route.fulfill({status,headers,json:body});
     });
     const open = kind=>page.evaluate(kind=>window.review.store.getState().open(kind==="lot"?{kind,lotId:"plaza-01"}:{kind}),kind);
+    const waitForCheckout = async (count) => {
+      const until = Date.now() + 5000;
+      while (checkoutVisits.length < count && Date.now() < until) await delay(25);
+      assert.equal(checkoutVisits.length, count);
+    };
     const panel = ()=>page.evaluate(()=>window.review.store.getState().panel.kind);
     const expectPanel=async kind=>{await page.waitForFunction(kind=>window.review.store.getState().panel.kind===kind,kind);};
     const equipment = ()=>page.evaluate(()=>window.review.store.getState().look.helmet);
@@ -157,7 +165,7 @@ try {
     await page.evaluate(()=>window.review.activate({kind:"quest",interactionId:"play-treno-na-neve"}));
     await expectPanel(enabled?"account":"story-game");
     await open("lot");
-    await page.getByRole("button",{name:"Abrir página de pagamento da ONG"}).click();
+    await page.getByRole("button",{name:"Doar para esta ONG"}).click();
     if(enabled){
       await expectPanel("account");
       assert.ok(!requests.some(r=>r.path==="/donations/redirect"));
@@ -172,16 +180,20 @@ try {
       await page.goto("about:blank");
       await goto(new URL(href).hash);
       assert.equal(await panel(),"none");
-      assert.deepEqual(await page.evaluate(()=>window.reviewWindows),[]);
+      assert.deepEqual(checkoutVisits,[]);
       assert.ok(!requests.some(r=>r.path==="/donations/redirect"||r.path==="/progress/events"));
       await open("lot");
-      await page.getByRole("button",{name:"Abrir página de pagamento da ONG"}).click();
+      await page.getByRole("button",{name:"Doar para esta ONG"}).click();
     }
-    await page.waitForFunction(()=>window.reviewWindows.length===1);
+    await waitForCheckout(1);
+    await page.waitForURL("https://example.invalid/ong");
     assert.deepEqual(requests.filter(r=>r.path==="/donations/redirect").map(r=>r.body),
       [enabled?{ngoId:"ngo-a",accountId:user.id}:{ngoId:"ngo-a"}]);
     assert.equal(requests.some(r=>r.path==="/donations/pix"),false);
     if(enabled){
+      await goto("");
+      await open("lot");
+      await page.getByRole("dialog",{name:"Associação de teste"}).waitFor();
       await open("missions");
       await page.getByRole("button",{name:/Concluir missão: Visite/}).click();
       assert.equal(await page.evaluate(()=>window.review.store.getState().progress.xp),50);
@@ -195,11 +207,12 @@ try {
       // session reconciliation never retries or opens the new recipient without another click.
       await open("lot");
       active={...user,id:"player-b",nickname:"Beatriz"};
-      await page.getByRole("button",{name:"Abrir página de pagamento da ONG"}).click();
+      await page.getByRole("button",{name:"Doar para esta ONG"}).click();
       await page.waitForFunction(()=>window.review.store.getState().progressOwner==="player-b");
-      assert.equal(await page.evaluate(()=>window.reviewWindows.length),1);
-      await page.getByRole("button",{name:"Abrir página de pagamento da ONG"}).click();
-      await page.waitForFunction(()=>window.reviewWindows.length===2);
+      assert.equal(checkoutVisits.length,1);
+      await page.getByRole("button",{name:"Doar para esta ONG"}).click();
+      await waitForCheckout(2);
+      await page.waitForURL("https://example.invalid/ong");
       assert.deepEqual(requests.filter(r=>r.path==="/donations/redirect").map(r=>r.body.accountId),["player-a","player-a","player-b"]);
     }
     assert.deepEqual(errors,[]);

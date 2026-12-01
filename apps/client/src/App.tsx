@@ -41,12 +41,32 @@ export function App() {
   const catalog = catalogFor(true, true);
   const world = ALL_WORLD;
   const [lots, setLots] = useState<Record<string, LotInfo>>({});
+  const lotsRequest = useRef(0);
+  const lotsApplied = useRef(0);
 
   /** Reads the lots (again after a moderation action changed what the village shows, IMPL-0021). */
-  const loadLots = useCallback(() => void fetchLots().then((r) => r && setLots(Object.fromEntries(withDemoHouses(r.lots, location.search, demoAllowed()).map((l) => [l.id, l])))), []);
+  const loadLots = useCallback(() => {
+    const request = ++lotsRequest.current;
+    void fetchLots("no-store").then((result) => {
+      if (!Array.isArray(result?.lots) || request < lotsApplied.current) return;
+      lotsApplied.current = request;
+      const next = Object.fromEntries(withDemoHouses(result.lots, location.search, demoAllowed()).map((lot) => [lot.id, lot]));
+      setLots((current) => JSON.stringify(current) === JSON.stringify(next) ? current : next);
+    });
+  }, []);
 
   useEffect(() => void initAccount(), []);
-  useEffect(loadLots, [loadLots]);
+  useEffect(() => {
+    loadLots();
+    const refreshVisibleLots = () => { if (!document.hidden) loadLots(); };
+    const interval = window.setInterval(refreshVisibleLots, 5000);
+    document.addEventListener("visibilitychange", refreshVisibleLots);
+    return () => {
+      lotsApplied.current = ++lotsRequest.current;
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", refreshVisibleLots);
+    };
+  }, [loadLots]);
 
   // A lost graphics context pauses the village; one that does not come back shows the failure screen (audit 7.1).
   const [graphics, setGraphics] = useState<ContextState>("ok");

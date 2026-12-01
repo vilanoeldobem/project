@@ -101,6 +101,7 @@ export interface NgoPayment {
 export interface OwnApplication {
   application: Application | null;
   files: ApplicationFile[];
+  socialContractUploads?: true;
 }
 
 /** `POST /ngo/application/files?kind=…`: the stored file and the application's new revision. */
@@ -143,6 +144,7 @@ export interface ApplicationDetail {
   history: AuditEntry[];
   /** Logo first, then documents in the order they were sent; empty unless uploads are on (IMPL-0017). */
   files: ApplicationFile[];
+  socialContractUploads?: true;
 }
 
 export type ReviewAction = "start_review" | "approve" | "request_changes" | "reject";
@@ -152,6 +154,7 @@ export interface EligibilityChecks {
   activeCnpj: boolean;
   oneYear: boolean;
   fundsConfirmable: boolean;
+  externalDonationUrl?: string;
 }
 
 /** Row of `GET /admin/audit`. */
