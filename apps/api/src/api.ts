@@ -56,6 +56,7 @@ import { mailConfigured } from "./mail";
 import { getApplication, submitApplication } from "./ngo";
 import { getProgress, postEvents } from "./progress";
 import { publicNgo } from "./public-ngo";
+import { estimatedPeople, registeredUsers } from "./impact";
 import { getOwnNgoProfile, profileTableMissing, publishNgoProfile } from "./ngo-public-profile";
 import { readiness } from "./readiness";
 import { residentialPlots, residentialPlotsEnabled } from "./residential-plots";
@@ -180,10 +181,16 @@ export interface Indicator {
   value: number | null;
   /** Why the value is null, when it is. */
   note?: string;
+  /** What a displayed value measures. */
+  detail?: string;
 }
 
 async function indicators(env: Env): Promise<Indicator[]> {
   let approved: number | null = null;
+  const [users, impact] = await Promise.all([
+    env.DB && env.ACCOUNTS_ENABLED === "true" ? registeredUsers(env.DB) : null,
+    env.DB ? estimatedPeople(env.DB) : null,
+  ]);
   // Donations are read only with the flag on (migration 0011 deployed); off, both indicators stay null as before.
   // A public route on an older schema must answer, never 500: a missing table only means "no verified source yet".
   let donations: { count: number; total: number } | null = null;
@@ -205,8 +212,11 @@ async function indicators(env: Env): Promise<Indicator[]> {
   }
   return [
     { key: "approved_ngos", label: "ONGs aprovadas", value: approved, note: approved === null ? "Banco indisponível." : undefined },
-    { key: "registered_users", label: "Usuários cadastrados", value: null,
-      note: env.ACCOUNTS_ENABLED === "true" ? "Contagem de usuários ainda não publicada." : "Cadastro ainda não aberto ao público." },
+    { key: "registered_users", label: "Usuários cadastrados", value: users,
+      note: users === null
+        ? (env.ACCOUNTS_ENABLED === "true" ? "Contagem de usuários indisponível." : "Cadastro ainda não aberto ao público.")
+        : undefined,
+      detail: users === null ? undefined : "Contas com e-mail confirmado." },
     {
       key: "confirmed_donations",
       label: "Doações confirmadas",
@@ -220,7 +230,9 @@ async function indicators(env: Env): Promise<Indicator[]> {
       value: donations?.total ?? null,
       note: donations ? undefined : "Depende de verificação.",
     },
-    { key: "people_impacted", label: "Pessoas impactadas", value: null, note: "Exige metodologia aprovada (DEC-027)." },
+    { key: "people_impacted", label: "Pessoas impactadas (estimativa)", value: impact,
+      note: impact === null ? "Aguardando uma estimativa informada por uma ONG aprovada." : undefined,
+      detail: impact === null ? undefined : "Soma das estimativas de cada ONG sobre suas doações confirmadas." },
   ];
 }
 
@@ -389,7 +401,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (
       (accountRequest || serverRequest || donationRequest) &&
       err instanceof Error &&
-      (profileTableMissing(err) || /no such column: (?:[a-z_]+\.)?(?:files_deleting|file_write_token|blocked|hold_reason|social_links|publish_presentation_on_approval)\b|no such table: (?:ngo_withdrawals|moderation_tickets|donation_settings|ngo_payment_configs|donations|donation_redirects|abacatepay_webhook_events|donation_intents|abacatepay_pending_events)\b|has no column named hold_reason\b/i.test(err.message))
+      (profileTableMissing(err) || /no such column: (?:[a-z_]+\.)?(?:files_deleting|file_write_token|blocked|hold_reason|social_links|publish_presentation_on_approval|people_per_100_brl)\b|no such table: (?:ngo_withdrawals|moderation_tickets|donation_settings|ngo_payment_configs|donations|donation_redirects|abacatepay_webhook_events|donation_intents|abacatepay_pending_events)\b|has no column named hold_reason\b/i.test(err.message))
     )
       return errorResponse(new HttpError(503, "schema_outdated"));
     // Never log request parameters or personal data; only the route and the error type.

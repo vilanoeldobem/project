@@ -33,6 +33,7 @@ export interface NgoRow {
   funds_confirmation: string;
   social_links?: string;
   publish_presentation_on_approval?: number;
+  people_per_100_brl?: number | null;
   declarations: string;
   tags: string;
   projects: string;
@@ -65,6 +66,7 @@ export const applicationView = (r: NgoRow) => ({
   fundsConfirmation: r.funds_confirmation,
   ...(r.social_links && r.social_links !== "{}" ? { socialLinks: JSON.parse(r.social_links) as NgoApplication["socialLinks"] } : {}),
   ...(r.publish_presentation_on_approval === 1 ? { publishPresentationOnApproval: true as const } : {}),
+  ...(typeof r.people_per_100_brl === "number" ? { peoplePer100Brl: r.people_per_100_brl } : {}),
   declarations: JSON.parse(r.declarations ?? "{}") as NgoApplication["declarations"],
   tags: JSON.parse(r.tags ?? "[]") as string[],
   projects: JSON.parse(r.projects ?? "[]") as NgoApplication["projects"],
@@ -217,6 +219,10 @@ export async function submitApplication(request: Request, env: Env, today = new 
   if (value.publishPresentationOnApproval || current?.publish_presentation_on_approval === 1) {
     statements.push(db.prepare(`UPDATE ngos SET publish_presentation_on_approval = ? WHERE ${applied}`)
       .bind(value.publishPresentationOnApproval ? 1 : 0, ...appliedParams));
+  }
+  if (value.peoplePer100Brl !== undefined) {
+    statements.push(db.prepare(`UPDATE ngos SET people_per_100_brl = ? WHERE ${applied}`)
+      .bind(value.peoplePer100Brl, ...appliedParams));
   }
   // Save the requested method for review even when the payment routes are disabled.
   if (donationsEnabled || body.paymentMethod !== undefined) {

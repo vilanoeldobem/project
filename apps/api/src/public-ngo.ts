@@ -4,6 +4,7 @@ import { NGO_TAGS, type NgoProject } from "@vila/shared/accounts/validate";
 import { publicPhotos } from "./ngo-photos";
 import { parseProfile, profileTableMissing } from "./ngo-public-profile";
 import { HttpError, json, NO_STORE } from "./http";
+import { estimatedPeople } from "./impact";
 import type { Env } from "./api";
 
 interface PublicNgoRow {
@@ -16,6 +17,7 @@ interface PublicNgoRow {
   lotId: string;
   profileRevision: number | null;
   profileContent: string | null;
+  people_per_100_brl?: number | null;
 }
 
 /** Older rows may have no JSON; malformed or non-array data must never become a public object. */
@@ -54,6 +56,9 @@ export async function publicNgo(env: Env, id: string): Promise<Response> {
     .filter((value): value is NgoProject => Boolean(value) && typeof value === "object" &&
       typeof (value as NgoProject).title === "string" && typeof (value as NgoProject).description === "string")
     .map(({ title, description }) => ({ title, description }));
+  const impact = typeof row.people_per_100_brl === "number"
+    ? { peoplePer100Brl: row.people_per_100_brl, estimatedPeople: await estimatedPeople(env.DB, id) }
+    : null;
 
   return json({ ngo: {
     id: row.id, name: row.name, summary: (legacy ? row.summary : profile?.summary) ?? null,
@@ -62,5 +67,6 @@ export async function publicNgo(env: Env, id: string): Promise<Response> {
     ...(!legacy && !profile ? { profilePending: true } : {}),
     ...(profile ? { city: profile.city, website: profile.website || null, contactEmail: profile.contactEmail || null } : {}),
     ...(profile?.socialLinks && Object.keys(profile.socialLinks).length ? { socialLinks: profile.socialLinks } : {}),
+    ...(impact ? { impact } : {}),
   } }, { headers: NO_STORE });
 }

@@ -227,6 +227,7 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
   const [step, setStep] = useState(1);
   /** The opening date as it is typed (dd/mm/aaaa); the form keeps the ISO day the API stores. */
   const [openedOnText, setOpenedOnText] = useState(() => formatBrDate(initial.openedOn));
+  const [impactText, setImpactText] = useState(() => initial.peoplePer100Brl?.toString() ?? "");
   const [shown, setShown] = useState<Partial<Record<keyof NgoApplication, string>>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -248,7 +249,10 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
     return state === "available" || (id === heldLot && state === "application_sent");
   }), [lots, heldLot]);
   const availableIds = useMemo(() => new Set(available.map(({ id }) => id)), [available]);
-  const validate = () => validateApplication(form, new Date());
+  const validate = () => validateApplication({
+    ...form,
+    peoplePer100Brl: impactText === "" ? undefined : Number(impactText),
+  }, new Date(), true);
   const { errors } = validate();
   const stepErrors = (n: number) => Object.fromEntries(Object.entries(errors).filter(([k]) => APPLICATION_STEP[k as keyof NgoApplication] === n));
   const set = <K extends keyof NgoApplication>(k: K, v: NgoApplication[K]) => setForm({ ...form, [k]: v });
@@ -468,6 +472,11 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
           <>
             <p className="note">Após a aprovação, a cidade, as redes sociais e a apresentação abaixo aparecem na casinha da ONG.</p>
             <NgoPresentationFields value={form} errors={shown} onChange={patch => setForm(current => ({ ...current, ...patch }))} summaryLabel="Resumo público *" />
+            <Field label="Pessoas impactadas a cada R$ 100 doados *" error={shown.peoplePer100Brl}
+              hint="Informe uma estimativa em número inteiro. A equipe da Vila vai conferir durante a análise.">
+              <input type="number" inputMode="numeric" min={0} step={1} value={impactText}
+                onChange={(event) => setImpactText(event.target.value)} />
+            </Field>
           </>
         )}
         {step === 4 && (
@@ -508,6 +517,8 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone }: 
               <dd>{form.summary}</dd>
               <dt>Áreas</dt>
               <dd>{form.tags.map((t) => NGO_TAGS[t]).join(", ")}</dd>
+              <dt>Pessoas impactadas a cada R$ 100 doados</dt>
+              <dd>{Number(impactText).toLocaleString("pt-BR")}</dd>
               <dt>Meio de recebimento de doações</dt>
               <dd>{ownPaymentLink ? "Link próprio da ONG" : "Pix da Vila (AbacatePay)"}</dd>
               {ownPaymentLink && (

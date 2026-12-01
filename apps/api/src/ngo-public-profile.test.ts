@@ -55,6 +55,42 @@ const publicProfile = async (id: string) => (await call(`/ngos/${id}`)).json();
 const publish = (ngoId: string, revision: number, overrides: object = {}, user = "owner") =>
   call("/ngo/public-profile", user, { ...fields, ngoId, revision, accountId: user, ...overrides });
 
+it("uses confirmed accounts and attributes real confirmed impact per NGO and to the entire Vila", async () => {
+  await db.prepare(`INSERT INTO users (id, name, nickname, nickname_key, city, email)
+    VALUES ('pending','Pendente','pending','pending','Recife','pending@example.test')`).run();
+  const invalid = await call("/ngo/application", "owner", { ...application, accountId: "owner", peoplePer100Brl: -2 });
+  expect(invalid.status).toBe(400);
+  const first = await submit({ peoplePer100Brl: 4, publishPresentationOnApproval: true });
+  const response = await call("/ngo/application", "unrelated", {
+    ...application, accountId: "unrelated", cnpj: "11222333000181", lotId: "plaza-02",
+    peoplePer100Brl: 10, publishPresentationOnApproval: true,
+  });
+  expect(response.status).toBe(201);
+  const { application: second } = await response.json() as { application: typeof first };
+  expect(await (await call(`/admin/applications/${first.id}`, "admin")).json()).toMatchObject({ application: { peoplePer100Brl: 4 } });
+  await approve(first);
+  expect(await publicProfile(first.id)).toMatchObject({ ngo: { impact: { peoplePer100Brl: 4, estimatedPeople: 0 } } });
+  await approve(second);
+
+  const add = (id: string, ngoId: string | null, cents: number, status = "paid", sandbox = 0) =>
+    db.prepare(`INSERT INTO donations (id, target_kind, ngo_id, recipient_name, provider, amount_cents, ngo_share_cents,
+      vila_share_cents, ngo_percent_bps, fixed_fee_cents, status, dev_mode)
+      VALUES (?,?,?,'ONG de teste','abacatepay',?,?,0,10000,0,?,?)`)
+      .bind(id, ngoId ? "ngo" : "global", ngoId, cents, cents, status, sandbox).run();
+  await add("real-a", first.id, 12500);
+  await add("real-b", second.id, 20000);
+  await add("refunded", first.id, 10000, "refunded");
+  await add("pending", first.id, 10000, "pending");
+  await add("sandbox", second.id, 10000, "paid", 1);
+  await add("global", null, 10000);
+  expect(await publicProfile(first.id)).toMatchObject({ ngo: { impact: { peoplePer100Brl: 4, estimatedPeople: 5 } } });
+  expect(await publicProfile(second.id)).toMatchObject({ ngo: { impact: { peoplePer100Brl: 10, estimatedPeople: 20 } } });
+  expect(await (await call("/indicators")).json()).toMatchObject({ indicators: expect.arrayContaining([
+    expect.objectContaining({ key: "registered_users", value: 3 }),
+    expect.objectContaining({ key: "people_impacted", value: 25 }),
+  ]) });
+});
+
 it("publishes the approved application and its verified external checkout while Pix is off", async () => {
   env.NGO_EXTERNAL_DONATIONS_ENABLED = "true";
   const socialLinks = { instagram: "https://instagram.example/ong-teste" };

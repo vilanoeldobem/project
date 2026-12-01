@@ -175,8 +175,23 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
             <button type="button" className="btn" onClick={() => open({ kind: "ngo-profile" })}>Editar apresentação da casinha</button>
           )}
         </SheetSection>
+        <SheetSection n={2} icon="📊" title="Impacto estimado da ONG">
+          <dl className="facts">
+            <dt>Pessoas impactadas</dt>
+            <dd>{publicNgo?.impact?.estimatedPeople?.toLocaleString("pt-BR") ?? "—"}</dd>
+            {publicNgo?.impact && (
+              <>
+                <dt>Pessoas a cada R$ 100 doados</dt>
+                <dd>{publicNgo.impact.peoplePer100Brl.toLocaleString("pt-BR")}</dd>
+              </>
+            )}
+          </dl>
+          <p className="note">{publicNgo?.impact
+            ? "Estimativa da ONG aplicada às doações confirmadas para ela."
+            : "Aguardando a estimativa informada pela ONG."}</p>
+        </SheetSection>
         {photos && photos.length > 0 && (
-          <SheetSection n={2} icon="🖼️" title="Fotos">
+          <SheetSection n={3} icon="🖼️" title="Fotos">
             <div className="sheet-photos">
               {photos.map((photo) => (
                 <BlobImage key={photo.id} source={photo.url} load={fetchLogo} alt={photo.caption || "Foto da ONG"} />
@@ -184,7 +199,7 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
             </div>
           </SheetSection>
         )}
-        <SheetSection n={withPhotos ? 3 : 2} icon="❤️" title="Doação voluntária">
+        <SheetSection n={withPhotos ? 4 : 3} icon="❤️" title="Doação voluntária">
           <p className="note">Destinatário: esta ONG</p>
           {actionConfigUnavailable && ngoId ? <ActionConfigRetry /> : donations && ngoId ? (
             donationInfo === undefined ? (

@@ -276,6 +276,12 @@ export function Review({
         <dd>{a.city}</dd>
         <dt>Confirmação dos recursos</dt>
         <dd>{a.fundsConfirmation}</dd>
+        {a.peoplePer100Brl !== undefined && (
+          <>
+            <dt>Pessoas impactadas a cada R$ 100 doados</dt>
+            <dd>{a.peoplePer100Brl.toLocaleString("pt-BR")}</dd>
+          </>
+        )}
         {a.socialLinks && Object.keys(a.socialLinks).length > 0 && (
           <>
             <dt>Redes sociais informadas</dt>

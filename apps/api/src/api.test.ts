@@ -49,7 +49,7 @@ describe("worker /api", () => {
 
   it.each([
     ["false", "Cadastro ainda não aberto ao público."],
-    ["true", "Contagem de usuários ainda não publicada."],
+    ["true", "Contagem de usuários indisponível."],
   ])("describes unavailable user counts with accounts %s", async (accounts, note) => {
     const res = await get("/indicators", { ...env(), ACCOUNTS_ENABLED: accounts });
     const body = await res.json() as { indicators: { key: string; value: number | null; note?: string }[] };
