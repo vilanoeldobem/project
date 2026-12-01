@@ -26,7 +26,7 @@ import { newId } from "./crypto";
 import { readNgoPayment } from "./donations";
 import { socialContractBucket } from "./files";
 import { HttpError, json, NO_STORE, readJson } from "./http";
-import { APPLICATION_QUERY, applicationSnapshot, applicationView, privateApplicationView, type NgoRow } from "./ngo";
+import { APPLICATION_QUERY, applicationSnapshot, applicationView, privateApplicationView, PUBLICATION_PAUSED, type NgoRow } from "./ngo";
 import { requireAdmin } from "./session";
 import type { Env } from "./api";
 
@@ -40,7 +40,7 @@ const RULES: Record<Action, { from: string[]; to: string; lot: string | null }> 
   reject: { from: ["submitted", "under_review", "changes_requested"], to: "rejected", lot: null },
 };
 
-const STATUSES = ["submitted", "under_review", "changes_requested", "published", "rejected", "withdrawn"];
+const STATUSES = ["submitted", "under_review", "changes_requested", "published", "unpublished", "rejected", "withdrawn"];
 const PAGE_SIZE = 200;
 
 export async function listApplications(request: Request, env: Env): Promise<Response> {
@@ -51,9 +51,9 @@ export async function listApplications(request: Request, env: Env): Promise<Resp
   const cursor = before?.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z)\|(.+)$/);
   if (before !== null && (!cursor || Number.isNaN(Date.parse(cursor[1])))) throw new HttpError(400, "bad_before");
   // The stored status of a withdrawn NGO stays 'published' (IMPL-0020): lists show and filter the effective one.
-  const effectiveStatus = "CASE WHEN w.ngo_id IS NOT NULL THEN 'withdrawn' ELSE n.status END";
+  const effectiveStatus = `CASE WHEN w.ngo_id IS NOT NULL THEN 'withdrawn' WHEN (${PUBLICATION_PAUSED}) THEN 'unpublished' ELSE n.status END`;
   const filtered = status !== null && STATUSES.includes(status);
-  const where = filtered ? `${effectiveStatus} = ?` : "(n.applicant_id IS NOT NULL OR n.status != 'published' OR w.ngo_id IS NOT NULL)";
+  const where = filtered ? `${effectiveStatus} = ?` : `(n.applicant_id IS NOT NULL OR (${effectiveStatus}) != 'published')`;
   const params = filtered ? [status] : [];
   if (cursor) params.push(cursor[1], cursor[2]);
   const { results } = await env.DB!.prepare(
@@ -72,9 +72,12 @@ export async function listApplications(request: Request, env: Env): Promise<Resp
 export async function listAdminLots(request: Request, env: Env): Promise<Response> {
   await requireAdmin(request, env);
   const { results } = await env.DB!.prepare(
-    `SELECT l.id, l.state, n.name AS ngo_name,
-            CASE WHEN n.applicant_id IS NOT NULL OR n.status != 'published' THEN n.id END AS applicationId,
-            CASE WHEN n.applicant_id IS NOT NULL OR n.status != 'published' THEN n.status END AS applicationStatus
+    `SELECT l.id,
+            CASE WHEN n.status = 'published' AND l.state = 'under_review' THEN 'reserved' ELSE l.state END AS state,
+            n.name AS ngo_name,
+            CASE WHEN n.applicant_id IS NOT NULL OR n.status != 'published' OR (${PUBLICATION_PAUSED}) THEN n.id END AS applicationId,
+            CASE WHEN (${PUBLICATION_PAUSED}) THEN 'unpublished'
+                 WHEN n.applicant_id IS NOT NULL OR n.status != 'published' THEN n.status END AS applicationStatus
        FROM lots l LEFT JOIN ngos n ON n.id = l.ngo_id AND l.state != 'available' AND n.status != 'rejected'
             AND NOT EXISTS (SELECT 1 FROM ngo_withdrawals w WHERE w.ngo_id = n.id)
       ORDER BY l.street, l.slot`
@@ -92,7 +95,7 @@ export async function getApplicationAdmin(request: Request, env: Env, id: string
   const { results } = await db
     .prepare(
       `SELECT a.at, a.action, a.detail, u.nickname AS actor FROM audit_events a LEFT JOIN users u ON u.id = a.actor
-        WHERE a.subject = ? ORDER BY a.at`
+        WHERE a.subject = ? ORDER BY a.at, a.rowid`
     )
     .bind(`ngo:${id}`)
     .all();

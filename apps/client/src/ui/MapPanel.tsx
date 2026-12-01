@@ -18,6 +18,7 @@ const LEGEND = [
   { state: "published", label: "ONG publicada" },
   { state: "available", label: "Terreno disponível" },
   { state: "under_review", label: "Em análise" },
+  { state: "reserved", label: "Terreno reservado" },
   { state: "shop", label: "Loja (fechada)" },
   { state: "plot", label: "Casa" },
   { state: "civic", label: "Prédio da Vila" },

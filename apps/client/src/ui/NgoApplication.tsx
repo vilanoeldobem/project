@@ -156,6 +156,7 @@ export function ApplicationStatusView({
 }) {
   const canEdit = app.status === "changes_requested" || app.status === "rejected";
   const withdrawn = app.status === "withdrawn";
+  const unpublished = app.status === "unpublished";
   const filesOn = useAccount((s) => s.files);
   const open = useVila((s) => s.open);
   return (
@@ -167,11 +168,10 @@ export function ApplicationStatusView({
       </p>
       <SheetFlow
         steps={
-          withdrawn
-            ? ["Candidatura enviada", "Análise administrativa", "Casa publicada após aprovação", "Retirada da Vila pela administração"]
-            : ["Candidatura enviada", "Análise administrativa", "Casa publicada após aprovação"]
+          ["Candidatura enviada", "Análise administrativa", "Casa publicada após aprovação",
+            ...(withdrawn ? ["Retirada da Vila pela administração"] : unpublished ? ["Despublicada pela administração"] : [])]
         }
-        current={withdrawn ? 3 : app.status === "submitted" ? 0 : app.status === "published" ? 2 : 1}
+        current={withdrawn || unpublished ? 3 : app.status === "submitted" ? 0 : app.status === "published" ? 2 : 1}
       />
       <p className="note">
         A análise é feita pela administração da Vila; a casa só aparece depois da aprovação.
@@ -189,6 +189,8 @@ export function ApplicationStatusView({
             </div>
           )}
         </>
+      ) : unpublished ? (
+        <p className="note">A administração despublicou a casinha. O terreno continua reservado para sua ONG.</p>
       ) : (
         app.status !== "published" && <p className="note">A casa só aparece na Vila depois da aprovação da administração.</p>
       )}

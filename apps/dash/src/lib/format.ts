@@ -1,5 +1,5 @@
 /** Small pure helpers for what the dashboard prints (pt-BR). */
-import { ROLE_LABEL } from "@vila/shared/accounts/contract";
+import { lotNumber, ROLE_LABEL } from "@vila/shared/accounts/contract";
 
 /** Audit actions the API writes today (docs/reference/storage.md); unknown ones are shown by their code. */
 export const ACTION_LABEL: Record<string, string> = {
@@ -10,6 +10,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "ngo.request_changes": "Ajustes solicitados",
   "ngo.reject": "Não aprovada",
   "ngo.withdraw": "Retirada da Vila pela administração",
+  "ngo.unpublish": "Despublicada pela administração",
+  "ngo.republish": "Publicada novamente pela administração",
   "ngo.file_add": "Arquivo enviado",
   "ngo.file_remove": "Arquivo removido",
   "ngo.file_read": "Documento baixado pela administração",
@@ -38,13 +40,19 @@ export const roleLabel = (role: string): string => ROLE_NAMES.get(role) ?? role;
 /**
  * How an audit row reads. A file sent or removed (IMPL-0017) also says which kind of file it was, taken from the
  * detail `{kind, file, revision?}`; the file id there is not a name and is never printed as one. A role change
- * (IMPL-0021) says which way it went, from the detail `{from, to}`. Nothing else of a detail is printed.
+ * (IMPL-0021) says which way it went, from the detail `{from, to}`. Publication actions show the affected terrain.
  */
 export function actionText(action: string, detail: string | null): string {
   const label = ACTION_LABEL[action] ?? action;
-  if (action !== "ngo.file_add" && action !== "ngo.file_remove" && action !== "user.role_change") return label;
+  const publication = ["ngo.withdraw", "ngo.unpublish", "ngo.republish"].includes(action);
+  if (!publication && action !== "ngo.file_add" && action !== "ngo.file_remove" && action !== "user.role_change") return label;
   try {
-    const parsed = JSON.parse(detail ?? "") as { kind?: unknown; from?: unknown; to?: unknown } | null;
+    const parsed = JSON.parse(detail ?? "") as { kind?: unknown; from?: unknown; to?: unknown; lotId?: unknown; lots?: unknown } | null;
+    if (publication) {
+      const ids: unknown[] = Array.isArray(parsed?.lots) ? parsed.lots : [parsed?.lotId];
+      const numbers = ids.flatMap((id) => typeof id === "string" && Number.isFinite(lotNumber(id)) ? [lotNumber(id)] : []);
+      return numbers.length ? `${label} · Terreno${numbers.length > 1 ? "s" : ""} ${numbers.join(", ")}` : label;
+    }
     if (action === "user.role_change") {
       const from = ROLE_NAMES.get(parsed?.from as string), to = ROLE_NAMES.get(parsed?.to as string);
       return from && to ? `${label} (${from} → ${to})` : label;
@@ -60,6 +68,7 @@ export function actionText(action: string, detail: string | null): string {
 export const LOT_STATE_LABEL: Record<string, string> = {
   available: "Disponível",
   application_sent: "Candidatura enviada",
+  reserved: "Reservado",
   under_review: "Em análise",
   published: "Casa publicada",
 };

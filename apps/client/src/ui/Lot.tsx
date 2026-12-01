@@ -276,6 +276,14 @@ export function Lot({ lotId, info, unlisted = false, onChanged = () => {} }: { l
     );
   }
 
+  if (info?.state === "reserved") {
+    return (
+      <Panel board="P03" sheet icon="🏡" title="Terreno reservado" subtitle={`Terreno ${n}`} contentKey="reserved">
+        <p className="lead">Este terreno está reservado para uma organização aprovada.</p>
+      </Panel>
+    );
+  }
+
   const inReview = info && info.state !== "available";
   return (
     // The key sends the focus back to the dialog when a withdrawal (IMPL-0021) takes the house off this panel.

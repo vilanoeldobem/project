@@ -26,6 +26,9 @@ const call = (method: string, path: string, body?: unknown, user = "admin", orig
 const withdraw = (override: Record<string, unknown> = {}, user = "admin") => call("POST", `/admin/ngos/${NGO}/withdraw`, {
   accountId: user, revision: 1, reason: REASON, ...override,
 }, user);
+const publication = (action: string, revision: number, lotId?: string, user = "admin") => call("POST", `/admin/ngos/${NGO}/publication`, {
+  accountId: user, action, revision, lotId,
+}, user);
 const publicGet = (path: string, method = "GET") => call(method, path, undefined, "", null);
 /** Approving requires the audited read of the same photo revision first (IMPL-0018). */
 const photoDecision = async (action = "approve", revision = 1) => {
@@ -370,13 +373,71 @@ describe("files, gallery and account deletion after a withdrawal", () => {
     // A different organisation, a different CNPJ, a free lot: still refused for this account.
     expect(await error(call("POST", "/ngo/application", { ...APPLICATION, accountId: "owner", cnpj: "11444777000161", lotId: "plaza-02" }, "owner"))).toBe("application_withdrawn");
     expect(await error(call("POST", "/ngo/application", { ...APPLICATION, accountId: "other", lotId: "plaza-02" }, "other"))).toBe("cnpj_in_use");
-    // No decision applies and there is no undo route.
+    // The original review is closed; publication is managed by a separate route.
     for (const action of ["start_review", "approve", "request_changes", "reject"])
       expect(await error(call("POST", `/admin/applications/${NGO}/decision`, { action, revision: 2, note: "Synthetic note for the test.", checks: { activeCnpj: true, oneYear: true, fundsConfirmable: true } }))).toBe("bad_transition");
     for (const method of ["DELETE", "PUT", "PATCH"]) expect((await call(method, `/admin/ngos/${NGO}/withdraw`, {})).status).toBe(404);
     expect(db.sql("SELECT status FROM ngos WHERE id=?", NGO)).toEqual([{ status: "published" }]);
     // The stored status holds the slot of the 0005 unique index for this account.
     await expect(db.prepare("INSERT INTO ngos(id,name,cnpj,status,applicant_id) VALUES(?,'Second','11444777000161','submitted','owner')").bind(OTHER_NGO).run()).rejects.toThrow(/UNIQUE/);
+  });
+});
+
+describe("administrative publication of approved NGOs", () => {
+  const publicLot = async (id: string) => {
+    const { lots } = await (await publicGet("/lots")).json() as { lots: Record<string, unknown>[] };
+    return lots.find((lot) => lot.id === id);
+  };
+
+  it("hides, restores, withdraws, then republishes on a free lot with the same content and full history", async () => {
+    const paths = [`/ngos/${NGO}`, `/ngos/${NGO}/logo`, `/ngos/${NGO}/photos/${PHOTO}`];
+    const paused = await publication("unpublish", 1);
+    expect(paused.status).toBe(200);
+    expect(await paused.json()).toMatchObject({ application: { status: "unpublished", revision: 2, lotId: "plaza-01" } });
+    expect(await publicLot("plaza-01")).toMatchObject({ state: "reserved", ngo_id: null, ngo_name: null, ngo_logo: null });
+    expect(await (await call("GET", "/admin/applications?status=unpublished")).json()).toMatchObject({ applications: [{ id: NGO }] });
+    expect(await (await call("GET", "/ngo/application", undefined, "owner")).json()).toMatchObject({ application: { status: "unpublished" } });
+    for (const path of paths) expect((await publicGet(path)).status).toBe(404);
+    expect(await error(publication("publish", 2, "plaza-02"))).toBe("lot_unavailable");
+    expect((await publication("publish", 2)).status).toBe(200);
+    for (const path of paths) expect((await publicGet(path)).status).toBe(200);
+    expect((await withdraw({ revision: 3 })).status).toBe(200);
+    expect(await publicLot("plaza-01")).toMatchObject({ state: "available", ngo_id: null });
+    expect(await error(publication("publish", 4))).toBe("lot_required");
+    await db.prepare("INSERT INTO ngos(id,name,cnpj,status) VALUES(?,'Other','11444777000161','published')").bind(OTHER_NGO).run();
+    await db.prepare("UPDATE lots SET state='published', ngo_id=? WHERE id='plaza-01'").bind(OTHER_NGO).run();
+    expect(await error(publication("publish", 4, "plaza-01"))).toBe("lot_unavailable");
+    expect((await publication("publish", 4, "plaza-02", "admin2")).status).toBe(200);
+    expect(await publicLot("plaza-01")).toMatchObject({ state: "published", ngo_id: OTHER_NGO });
+    expect(await publicLot("plaza-02")).toMatchObject({ state: "published", ngo_id: NGO });
+    for (const path of paths) expect((await publicGet(path)).status).toBe(200);
+    const detail = await (await call("GET", `/admin/applications/${NGO}`)).json();
+    expect(detail).toMatchObject({ application: { status: "published", revision: 5, lotId: "plaza-02" }, history: [
+      { action: "ngo.unpublish", actor: "admin" },
+      { action: "ngo.republish", actor: "admin" },
+      { action: "ngo.withdraw", actor: "admin" },
+      { action: "ngo.republish", actor: "admin2" },
+    ] });
+    expect(db.sql("SELECT ngo_id FROM ngo_withdrawals")).toEqual([]);
+  });
+
+  it("keeps the other organization's lot when two operations compete for it", async () => {
+    expect((await publication("unpublish", 1, undefined, "owner")).status).toBe(403);
+    expect(await error(publication("unpublish", 2))).toBe("stale_revision");
+    expect((await publication("unpublish", 1)).status).toBe(200);
+    expect((await withdraw({ revision: 2 })).status).toBe(200);
+    expect(JSON.parse(db.sql("SELECT detail FROM audit_events WHERE action='ngo.withdraw'")[0].detail as string).from).toBe("unpublished");
+    const paused = pauseNextBatch(), pending = publication("publish", 3, "plaza-02");
+    await paused.ready;
+    try {
+      await db.prepare("INSERT INTO ngos(id,name,cnpj,status) VALUES(?,'Other','11444777000161','published')").bind(OTHER_NGO).run();
+      await db.prepare("UPDATE lots SET state='published', ngo_id=? WHERE id='plaza-02'").bind(OTHER_NGO).run();
+    } finally {
+      paused.release();
+    }
+    expect(await error(pending)).toBe("lot_unavailable");
+    expect(await publicLot("plaza-02")).toMatchObject({ state: "published", ngo_id: OTHER_NGO });
+    expect(db.sql("SELECT action FROM audit_events")).toEqual([{ action: "ngo.unpublish" }, { action: "ngo.withdraw" }]);
   });
 });
 

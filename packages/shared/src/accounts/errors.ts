@@ -25,6 +25,7 @@ const ERROR_TEXT: Record<string, string> = {
   schema_outdated: "As contas estão temporariamente indisponíveis durante uma atualização. Tente de novo mais tarde.",
   files_unavailable: "O armazenamento dos arquivos está indisponível. Tente concluir a exclusão novamente mais tarde.",
   stale_revision: "A organização enviou uma nova versão enquanto esta tela estava aberta. Revise a versão atual.",
+  lot_unavailable: "O terreno não está disponível. Confira a lista atualizada.",
   checks_required: "Marque as três verificações antes de aprovar.",
   donation_link_unchecked: "Confira o link de doação informado pela ONG antes de aprovar.",
   public_presentation_invalid: "Peça ajustes para a ONG corrigir os dados da apresentação.",

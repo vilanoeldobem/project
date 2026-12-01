@@ -387,9 +387,9 @@ describe("withdrawal (IMPL-0020, PROPOSTA)", () => {
     expect(sent).toHaveLength(1);
   });
 
-  it("labels the audit action and the flag, and prints nothing from the audit detail", () => {
+  it("labels the audit action and the flag and shows only the terrain from a withdrawal detail", () => {
     expect(ACTION_LABEL["ngo.withdraw"]).toBe("Retirada da Vila pela administração");
-    expect(actionText("ngo.withdraw", JSON.stringify({ from: "published", to: "withdrawn", revision: 3, lots: ["plaza-03"], hasReason: true }))).toBe("Retirada da Vila pela administração");
+    expect(actionText("ngo.withdraw", JSON.stringify({ from: "published", to: "withdrawn", revision: 3, lots: ["plaza-03"], hasReason: true }))).toBe("Retirada da Vila pela administração · Terreno 3");
     expect(FLAG_LABEL.withdrawal).toBe("Retirada de ONG publicada (PROPOSTA)");
     // The ownership of residential plots (IMPL-0024) is a proposal too, and says so.
     expect(FLAG_LABEL.residentialPlots).toBe("Posse de terrenos residenciais (PROPOSTA)");

@@ -17,6 +17,7 @@ export const isUnlisted = (lots: Readonly<Record<string, unknown>>, lotId: strin
 export function lotLabel(lots: Readonly<Record<string, { state: string; ngo_name: string | null }>>, lotId: string): string {
   const lot = lots[lotId];
   if (lot?.state === "published" && lot.ngo_name) return lot.ngo_name;
+  if (lot?.state === "reserved") return "Terreno reservado";
   return isUnlisted(lots, lotId) ? UNLISTED_LABEL : "Terreno disponível";
 }
 

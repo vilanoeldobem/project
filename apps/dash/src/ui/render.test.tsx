@@ -480,24 +480,26 @@ describe("withdrawal of a published NGO (IMPL-0020, PROPOSTA)", () => {
     html(<Review id={DETAIL.application.id} d={{ ...DETAIL, ...rest, application: { ...DETAIL.application, ...over } }} filesOn withdrawalOn={withdrawalOn} accountId={accountId} onDetail={() => {}} />);
   const buttons = (page: string) => [...page.matchAll(/<button class="btn[^"]*"( disabled="")?[^>]*>([^<]+)<\/button>/g)].map((m) => `${m[2]}${m[1] ? " (disabled)" : ""}`);
 
-  it("offers the action only for a published NGO and only when the API has it on", () => {
-    expect(buttons(withdrawalReview({ status: "published" }))).toEqual(["Retirar da Vila (disabled)"]);
+  it("offers publication controls for approved NGOs only when the API has them on", () => {
+    expect(buttons(withdrawalReview({ status: "published" }))).toEqual(["Despublicar", "Retirar da Vila (disabled)"]);
+    expect(buttons(withdrawalReview({ status: "unpublished" }))).toEqual(["Publicar novamente", "Retirar da Vila (disabled)"]);
+    expect(buttons(withdrawalReview({ status: "withdrawn" }))).toEqual(["Publicar novamente (disabled)"]);
     expect(buttons(withdrawalReview({ status: "published" }, {}, false))).toEqual([]);
     expect(withdrawalReview({ status: "published" }, {}, false)).not.toContain("<textarea");
     for (const status of ["submitted", "under_review", "changes_requested", "rejected", "withdrawn"] as const)
       expect([status, buttons(withdrawalReview({ status })).includes("Retirar da Vila (disabled)"), withdrawalReview({ status }).includes('data-action="withdraw"')]).toEqual([status, false, false]);
   });
 
-  it("names the text as a message the organisation reads, says what cannot be undone and asks to confirm", () => {
+  it("names the text as a message the organisation reads and asks to confirm freeing the land", () => {
     const page = withdrawalReview({ status: "published" });
     expect(page).toContain('data-action="withdraw"');
     expect(page).toContain("Mensagem para a organização (obrigatória, de 10 a 1000 caracteres)");
     expect(page).toContain("A organização lê este texto como foi escrito");
     expect(page).toContain("Não é uma anotação interna");
-    expect(page).toContain('data-state="withdrawal-proposal"');
-    expect(page).toContain("PROPOSTA (IMPL-0020)");
-    for (const effect of ["O painel não tem como desfazer", "não consegue enviar outra candidatura", "o CNPJ continua em uso"]) expect(page).toContain(effect);
-    expect(page).toContain("Entendo que a retirada não pode ser desfeita pelo painel");
+    expect(page).toContain('data-state="withdrawal-confirmation"');
+    expect(page).toContain("A retirada libera o terreno");
+    expect(page).toContain("Para publicar novamente, escolha um terreno disponível.");
+    expect(page).toContain("Confirmo a liberação do terreno");
     expect(count(page, "<textarea")).toBe(1);
     // Nothing is sent before the confirmation: the button starts disabled.
     expect(page).toMatch(/<button class="btn" disabled="" title="Confirme antes de retirar">Retirar da Vila<\/button>/);
@@ -509,7 +511,7 @@ describe("withdrawal of a published NGO (IMPL-0020, PROPOSTA)", () => {
     expect(page).toContain("A retirada fica indisponível enquanto a exclusão da conta do responsável não terminar.");
   });
 
-  it("shows a withdrawn NGO with its status, the message sent and no action at all", () => {
+  it("shows the status, message, withdrawal history and terrain selector for a withdrawn NGO", () => {
     const page = withdrawalReview(
       { status: "withdrawn", revision: 3, withdrawal: { reason: MESSAGE, at: "2026-11-12T10:00:00.000Z" } },
       { history: [...DETAIL.history, { at: "2026-11-12T10:00:00.000Z", action: "ngo.withdraw", detail: '{"from":"published","to":"withdrawn","revision":3,"lots":["plaza-03"],"hasReason":true}', actor: "ana_lima" }] }
@@ -518,9 +520,9 @@ describe("withdrawal of a published NGO (IMPL-0020, PROPOSTA)", () => {
     expect(page).toContain('data-state="withdrawn"');
     expect(page).toContain(`<strong>Mensagem enviada à organização</strong> em ${dateTime("2026-11-12T10:00:00.000Z")}:`);
     expect(page).toContain(`<p data-field="withdrawal-message">${MESSAGE}</p>`);
-    expect(page).toContain("o painel não tem como desfazer a retirada");
-    expect(page).toContain(`${dateTime("2026-11-12T10:00:00.000Z")} · Retirada da Vila pela administração · @ana_lima`);
-    expect(buttons(page)).toEqual([]);
+    expect(page).toContain("Terreno para republicar");
+    expect(page).toContain(`${dateTime("2026-11-12T10:00:00.000Z")} · Retirada da Vila pela administração · Terreno 3 · @ana_lima`);
+    expect(buttons(page)).toEqual(["Publicar novamente (disabled)"]);
     expect(page).not.toContain("<textarea");
     // The audit detail (lot ids, flags) is never printed in the history.
     expect(page).not.toContain("hasReason");
