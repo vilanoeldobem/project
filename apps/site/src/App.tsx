@@ -392,11 +392,10 @@ export function App() {
               <article className="offer">
                 <VoxelClockIcon size={48} />
                 <div>
-                  <h3>Um futuro caminho de apoio</h3>
+                  <h3>Um caminho de apoio</h3>
                   <p>
-                    O projeto prevê a possibilidade de doações destinadas a ONGs identificadas. Essa função depende de
-                    validações e acordos antes de ser disponibilizada. Nenhuma ONG deve contar com doações pela Vila
-                    neste momento.
+                    A Vila recebe doações destinadas a ONGs identificadas. Cada contribuição vai para a organização
+                    apresentada na casinha, e o destino é informado antes de concluir a doação.
                   </p>
                 </div>
               </article>
@@ -443,8 +442,8 @@ export function App() {
                 <div>
                   <h3>Aguarde a decisão.</h3>
                   <p>
-                    O envio não publica uma casinha. Somente uma ONG aprovada poderá ter sua casa apresentada na Vila e,
-                    futuramente, acessar os recursos de doação associados a ela.
+                    O envio não publica uma casinha. Somente uma ONG aprovada poderá ter sua casa apresentada na Vila e
+                    acessar os recursos de doação associados a ela.
                   </p>
                 </div>
               </li>
@@ -535,9 +534,8 @@ export function App() {
               <li>
                 <h3>Escolha se e como deseja ajudar</h3>
                 <p>
-                  A diversão não depende de uma doação. Quando os recursos de contribuição estiverem disponíveis, você
-                  poderá decidir se quer apoiar uma causa, com o destino do pagamento informado antes de concluir
-                  qualquer ação.
+                  A diversão não depende de uma doação. Você pode decidir se quer apoiar uma causa, com o destino do
+                  pagamento informado antes de concluir qualquer ação.
                 </p>
               </li>
             </ol>
@@ -557,14 +555,14 @@ export function App() {
                 <h2 id="doacoes-title">Doações com destino claro</h2>
                 <p className="donation-status">
                   <VoxelClockIcon />
-                  <strong>As doações pela Vila ainda não estão disponíveis.</strong>
+                  <strong>As doações pela Vila já estão disponíveis.</strong>
                 </p>
               </div>
               <div className="donation-body">
                 <p>
-                  Quando forem ativadas, a proposta é mostrar com clareza quem receberá cada contribuição. Uma doação
-                  ligada à casinha de uma ONG será destinada à organização identificada. A opção de doação geral terá um
-                  parceiro responsável próprio; ela não será dividida automaticamente entre todas as ONGs.
+                  O destino de cada contribuição é mostrado com clareza antes de concluir a doação. Uma doação ligada à
+                  casinha de uma ONG é destinada à organização identificada. A opção de doação geral tem um parceiro
+                  responsável próprio; ela não é dividida automaticamente entre todas as ONGs.
                 </p>
                 <p>
                   Jogar, visitar uma casinha ou participar de uma atividade não gera uma doação automática.
@@ -583,7 +581,7 @@ export function App() {
             <div className="faq">
               <div className="faq__item">
                 <h3>Preciso doar para entrar ou jogar?</h3>
-                <p>Não. A visita e os jogos disponíveis são gratuitos. Doar será uma escolha separada, quando essa função estiver ativa.</p>
+                <p>Não. A visita e os jogos disponíveis são gratuitos. Doar é uma escolha separada.</p>
               </div>
               <div className="faq__item">
                 <h3>Preciso criar uma conta de ONG antes da candidatura?</h3>

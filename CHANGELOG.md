@@ -50,6 +50,7 @@ Cada versão indica o schema D1 que entrega.
 
 ### Changed
 
+- O site público passou a informar que as doações pela Vila estão disponíveis, com o destino de cada contribuição apresentado antes da doação; a candidatura de ONGs continua fechada na versão pública.
 - As missões deixaram de ter bandeira: o epílogo v1 e os dez livros da saga v2 ficam sempre ligados no cliente e na API (`GET /config` já não devolve `quests`/`questsV2`, e `wrangler.jsonc` não tem `QUESTS_*`). O epílogo v1 deixou de esperar o livro V.
 - O HUD passou a usar um conjunto único de ícones vetoriais (sem emoji), com anel de foco de duas cores, seleção e barra de rolagem próprias e movimento reduzido restrito aos controles; o botão “Missões” mostra o número de missões ativas e a bolsa mostra duas fichas com contagem.
 - A seção **Usuários e permissões** do painel indica onde conceder ou retirar o papel de administrador.

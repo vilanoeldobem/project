@@ -26,7 +26,7 @@ Sua organização poderá apresentar seu trabalho em uma casinha virtual dentro 
 - **Uma nova forma de ser encontrada:** a Vila cria mais um ponto de contato entre sua organização e pessoas que talvez ainda não conheçam seu trabalho. A descoberta acontece dentro de uma experiência que elas escolheram explorar.
 - **Espaço para apresentar o que vocês fazem:** a casinha foi pensada para reunir a apresentação da ONG, seus projetos e conteúdos visuais autorizados.
 - **Motivos para o público voltar:** queremos que a casinha acompanhe novas ações, histórias e necessidades da organização e abra oportunidades de interação com os visitantes; a forma de atualizar e moderar os conteúdos ainda está sendo definida.
-- **Um futuro caminho de apoio:** o projeto prevê a possibilidade de doações destinadas a ONGs identificadas. Essa função depende de validações e acordos antes de ser disponibilizada. Nenhuma ONG deve contar com doações pela Vila neste momento.
+- **Um caminho de apoio:** a Vila recebe doações destinadas a ONGs identificadas. Cada contribuição vai para a organização apresentada na casinha, e o destino é informado antes de concluir a doação.
 
 ## Como candidatar sua ONG
 
@@ -53,13 +53,13 @@ O cadastro e o formulário de candidatura ainda não estão abertos na versão p
 
 ## Doações com destino claro
 
-As doações pela Vila ainda não estão disponíveis. Quando forem ativadas, a proposta é mostrar com clareza quem receberá cada contribuição. Uma doação ligada à casinha de uma ONG será destinada à organização identificada. A opção de doação geral terá um parceiro responsável próprio; ela não será dividida automaticamente entre todas as ONGs.
+As doações pela Vila já estão disponíveis. O destino de cada contribuição é mostrado com clareza antes de concluir a doação. Uma doação ligada à casinha de uma ONG é destinada à organização identificada. A opção de doação geral tem um parceiro responsável próprio; ela não é dividida automaticamente entre todas as ONGs.
 
 Jogar, visitar uma casinha ou participar de uma atividade não gera uma doação automática.
 
 ## Perguntas frequentes
 
-- **Preciso doar para entrar ou jogar?** Não. A visita e os jogos disponíveis são gratuitos. Doar será uma escolha separada, quando essa função estiver ativa.
+- **Preciso doar para entrar ou jogar?** Não. A visita e os jogos disponíveis são gratuitos. Doar é uma escolha separada.
 - **Preciso criar uma conta de ONG antes da candidatura?** Não. Um responsável cria primeiro uma conta de usuário comum.
 - **Basta enviar o formulário para ganhar uma casinha?** Não. A candidatura passa por análise documental e a casinha só poderá ser publicada depois da aprovação.
 - **Quais são os requisitos iniciais para a ONG?** CNPJ ativo, pelo menos um ano de existência e um meio confiável de confirmar os valores destinados à organização.
