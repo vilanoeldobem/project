@@ -81,8 +81,8 @@ Regras: imutáveis depois de aplicadas no remoto; números sequenciais; nada de 
 | `cnpj` | TEXT UNIQUE | só dígitos, com dígitos verificadores conferidos (critério 1, DEC-015) |
 | `cnpj_opened_on` | TEXT | `YYYY-MM-DD` (critério 2, ≥ 1 ano; medida PROPOSTA, PEN-013) |
 | `summary` | TEXT | aparece na casa publicada |
-| `status` | TEXT | `submitted` → `under_review` → (`changes_requested`) → `published` \| `rejected`. Uma ONG retirada (PROPOSTA, IMPL-0020) **continua `published` aqui**; o registro em `ngo_withdrawals` é que a marca, e as respostas privadas mostram `withdrawn` |
-| `revision` | INTEGER > 0 | sobe a cada reenvio, envio/remoção de arquivo, retirada e exclusão da conta responsável |
+| `status` | TEXT | `submitted` → `under_review` → (`changes_requested`) → `published` \| `rejected`. Uma ONG retirada ou despublicada continua aprovada no banco. As respostas privadas mostram `withdrawn` quando há retirada vigente e `unpublished` quando o terreno está reservado sem uma casa publicada. |
+| `revision` | INTEGER > 0 | sobe a cada reenvio, envio/remoção de arquivo, retirada, despublicação, republicação e exclusão da conta responsável |
 | `file_write_token` | TEXT | v7; token exclusivo da escrita/decisão vencedora, usado para condicionar efeitos e auditoria |
 | `created_at`, `updated_at` | TEXT | RFC 3339 UTC com milissegundos |
 | `applicant_id` | TEXT FK → users, `ON DELETE SET NULL` | v4; conta que enviou; some se a conta for excluída |
@@ -147,13 +147,12 @@ o metadado antigo. `DELETE /me` limpa as chaves e depois apaga as intenções da
 
 ### ngo_withdrawals (v9, PROPOSTA)
 
-Registro das retiradas administrativas de ONG publicada ([IMPL-0020](../decisions/0020-ngo-publication-withdrawal.md)).
-**PROPOSTA**: só recebe linhas com `NGO_WITHDRAWAL_ENABLED = "true"` (desligada em produção e homologação); o
-que a retirada significa é PENDENTE ([OQ-14](../decisions/open-questions.md)).
+Registro da retirada vigente de uma ONG aprovada ([IMPL-0020](../decisions/0020-ngo-publication-withdrawal.md)).
+As ações administrativas são habilitadas por `NGO_WITHDRAWAL_ENABLED = "true"`.
 
 | Coluna | Tipo | Notas |
 |---|---|---|
-| `ngo_id` | TEXT PK, FK → ngos | uma retirada por ONG; sem cascata (o registro impede apagar a ONG) |
+| `ngo_id` | TEXT PK, FK → ngos | uma retirada vigente por ONG, sem cascata |
 | `operation_token` | TEXT UNIQUE | token exclusivo do pedido: revisão, terrenos e auditoria só valem para quem inseriu a linha |
 | `reason` | TEXT, 10–1000 caracteres | **mensagem para a organização**, mostrada ao responsável como foi escrita; não é anotação interna |
 | `actor` | TEXT | id do admin (nunca e-mail); sem FK, como `audit_events.actor` |
@@ -167,12 +166,11 @@ as associações atuais** em `lots` (`available`, `ngo_id = NULL`) e gravam a au
 altera nada; falha em qualquer instrução desfaz tudo. `requested_lot_id`, `review_note`, arquivos, fotos e
 progresso não são tocados.
 
-O que decorre do desenho, **a ratificar ou mudar na OQ-14**: `ngos.status` continua `published`, então a linha
-segura a vaga do índice único da 0005 (a conta do responsável não envia outra candidatura) e o CNPJ continua em
-uso; não há rota nem instrução que apague ou desfaça o registro; ele e a mensagem ficam mesmo depois que a conta
-do responsável é excluída. Não remova linhas ou a tabela como "rollback": depois de existir uma retirada, uma
-versão anterior da API mostraria a organização como publicada nas telas privadas e a contaria de novo no
-indicador público.
+Enquanto a retirada está vigente, a conta continua vinculada à candidatura existente e o CNPJ continua em
+uso. A republicação associa a candidatura a um terreno disponível e encerra a retirada vigente na mesma
+transação que grava o evento `ngo.republish`. Os eventos anteriores ficam em `audit_events`.
+Para uma despublicação que mantém o terreno reservado, o estado desse terreno muda de `published` para
+`under_review` e o vínculo em `lots.ngo_id` permanece.
 
 As leituras públicas não consultam esta tabela (exigem o terreno publicado, que a retirada libera). As rotas de
 candidatura e de análise a consultam para projetar `withdrawn` e recusar envios; ver
@@ -384,6 +382,7 @@ conflito com progresso de visitante. Contenção persistente retorna `409 progre
 | `ngo.submit`, `ngo.resubmit` | quem enviou | `ngo:<id>` | `{lot, revision}` |
 | `ngo.start_review`, `ngo.approve`, `ngo.request_changes`, `ngo.reject` | admin | `ngo:<id>` | `{from, to, lot, revision, hasNote}` (sem o texto da mensagem) |
 | `ngo.withdraw` (PROPOSTA, IMPL-0020) | admin | `ngo:<id>` | `{from, to, revision, lots, hasReason}` (ids dos terrenos liberados; sem o texto da mensagem) |
+| `ngo.unpublish`, `ngo.republish` | admin | `ngo:<id>` | `{from, to, lotId, previousLotId, revision}` |
 | `ngo.file_add`, `ngo.file_remove` | quem enviou | `ngo:<id>` | `{kind, file, revision}` (ids; sem nome de arquivo) |
 | `ngo.file_read` | admin que baixou um **documento** | `ngo:<id>` | `{kind, file}` |
 | `ngo.file_cleanup` | admin que iniciou recuperação | `ngo:<id>` | `{requested}`; quantidade selecionada, registrada antes de excluir bytes; não prova sucesso |
@@ -417,7 +416,7 @@ Logs nunca recebem corpo de requisição, e-mail, token ou CNPJ.
 | Documentos da candidatura (R2) | até a pessoa removê-los (fora da análise e antes da publicação, ou depois de uma retirada) ou excluir a conta (`DELETE /me` apaga do R2 e do D1); **sem prazo definido**, inclusive depois de uma rejeição (OQ-12) ou de uma retirada (OQ-14) |
 | Logo (R2) | de candidatura fora da Vila (não publicada, ou retirada): apagado com a conta; de ONG publicada em terreno publicado: fica, como a ONG |
 | Galeria (R2) | todas as fotos são removidas ao excluir a conta, inclusive as aprovadas; falha de limpeza permite repetição |
-| Registro de retirada (`ngo_withdrawals`, D1; PROPOSTA) | fica, com a mensagem enviada à organização, inclusive depois da exclusão da conta do responsável; **sem prazo definido** (OQ-14) |
+| Retirada vigente (`ngo_withdrawals`, D1) | mantém a mensagem até a republicação da candidatura, inclusive se a conta do responsável for excluída nesse intervalo. A auditoria da retirada é preservada. |
 | Registro de bloqueio (`account_blocks`, D1; PROPOSTA) | fica, com a mensagem, enquanto a conta existir (inclusive depois de desbloqueada); **apagado com a conta** em `DELETE /me`. Depois da exclusão nada guarda o e-mail: ele pode ser cadastrado de novo. **Sem prazo definido** (OQ-11) |
 | Bilhete de moderação (`moderation_tickets`, D1; PROPOSTA) | 30 segundos de validade; a linha (só o hash) é apagada na emissão seguinte, depois de um minuto, ou com a conta do administrador |
 | Intenção de arquivo (D1) | até finalizar o upload ou confirmar a limpeza; cancelamento de envio abandonado pode ser solicitado após 15 min, sem prazo automático de retenção |

@@ -8,6 +8,9 @@ responsável técnico; DEC-028, DEC-037 e PEN-019 do
 [registro de produto](https://github.com/vilanoeldobem/docs/blob/main/docs/decisions/registro-de-decisoes.md);
 revisão do PR #33 (2026-11-12).
 
+Este ADR registra a proposta original de retirada. O contrato posterior de despublicação e republicação está
+na [referência da API](../reference/api.md#retirada-administrativa-de-ong-publicada-impl-0020-proposta).
+
 ## Contexto
 
 A aprovação publica a casa da ONG, mas o fluxo administrativo não permitia tirar da Vila uma ONG publicada.
