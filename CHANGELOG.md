@@ -11,6 +11,7 @@ Cada versão indica o schema D1 que entrega.
 
 ### Added
 
+- Uma conta da Vila pode acompanhar mais de uma candidatura de ONG, com CNPJ e terreno distintos, e retirar o PDF do contrato social de cada candidatura. Os campos de redes sociais completam o HTTPS automaticamente.
 - Site público: `robots.txt` com regras explícitas para buscadores e rastreadores de IA e Content Signals, `sitemap.xml` com a URL canônica, cabeçalhos `Link` de descoberta na página inicial e versão em Markdown servida quando o cliente pede `Accept: text/markdown`. A homologação mantém `robots.txt` fechado e os links do ambiente de teste.
 - Missões em paralelo: quantas missões estiverem disponíveis podem ser aceitas ao mesmo tempo, cada cadeia continua na ordem dos seus pré-requisitos e o Jogo da Memória avança todas as missões abertas com aquele objetivo. O Caderno de Missões lista as missões em andamento em cartões, mostra os próximos passos e agrupa as cadeias em blocos recolhíveis; o HUD ganhou um rastreador de duas missões com contagem de ativas e a bolsa deixou de empilhar fichas. [IMPL-0037](docs/decisions/0037-parallel-quests-and-mission-journal.md)
 - O elenco de histórias que morava na praça ganhou assento em lugares com nome nos anéis 1 a 4 (`quests-v2/seats.ts`), com um teste que mantém cada interação de conversa no seu NPC e cada personagem a 2 u dos outros.
