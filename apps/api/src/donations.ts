@@ -71,7 +71,9 @@ import {
 import { newId, sha256Hex } from "./crypto";
 import summarizePaidDonations from "../scripts/summarize-paid-donations.sql?raw" with { type: "text" };
 import { allowedOrigins, HttpError, json, NO_STORE, readBytes, readJson } from "./http";
+import { chargeStatus } from "./pix-status";
 import { assertAccount, assertStillAdmin, currentUser, readSessionToken, rehearsesAccountActions, requireAdmin, requireUser, STILL_ADMIN } from "./session";
+import { handleSkinWebhook } from "./skin-purchases";
 import type { Env } from "./api";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -249,27 +251,6 @@ export async function getNgoDonationInfo(env: Env, id: string): Promise<Response
     },
     { headers: NO_STORE }
   );
-}
-
-/** Map the provider's charge status onto the donation state machine. */
-function chargeStatus(raw: string): DonationStatus {
-  switch (raw.toUpperCase()) {
-    case "PAID":
-    case "COMPLETED":
-      return "paid";
-    case "REFUNDED":
-      return "refunded";
-    case "UNDER_DISPUTE":
-    case "DISPUTED":
-      return "under_dispute";
-    case "EXPIRED":
-      return "expired";
-    case "CANCELLED":
-    case "CANCELED":
-      return "cancelled";
-    default:
-      return "pending";
-  }
 }
 
 /**
@@ -732,7 +713,9 @@ function webhookStatus(event: string, providerStatus: string): Exclude<DonationS
 }
 
 export async function abacateWebhook(request: Request, env: Env): Promise<Response> {
-  requireDonations(env);
+  const donations = env.DONATIONS_ENABLED === "true";
+  const skins = env.SKINS_ENABLED === "true" && env.SKIN_PURCHASES_ENABLED === "true";
+  if (!donations && !skins) throw new HttpError(404, "not_found");
   if (!env.DB) throw new HttpError(503, "db_unavailable");
   const raw = await readBytes(request, WEBHOOK_MAX_BYTES);
   await verifyAbacateWebhook(request, raw, env.ABACATEPAY_WEBHOOK_SECRET ?? "");
@@ -749,8 +732,32 @@ export async function abacateWebhook(request: Request, env: Env): Promise<Respon
   if (!eventId || !eventName) throw new HttpError(400, "bad_json");
   const data = envelope.data && typeof envelope.data === "object" && "transparent" in envelope.data ? envelope.data.transparent : null;
   const transparent = data && typeof data === "object" ? (data as Record<string, unknown>) : null;
+  const envelopeData: Record<string, unknown> | null = envelope.data && typeof envelope.data === "object" ? (envelope.data as Record<string, unknown>) : null;
   const chargeId = textOrNull(transparent?.id);
   const providerStatus = typeof transparent?.status === "string" ? transparent.status : "";
+  if (skins) {
+    const rawMetadata = transparent?.metadata ?? envelopeData?.metadata;
+    const metadata: Record<string, unknown> | null = rawMetadata && typeof rawMetadata === "object" ? (rawMetadata as Record<string, unknown>) : null;
+    const skinPurchaseId = metadata && typeof metadata.skinPurchaseId === "string" ? metadata.skinPurchaseId : null;
+    const skinAnswer = await handleSkinWebhook(env, {
+      eventId,
+      eventName,
+      chargeId,
+      externalId: textOrNull(transparent?.externalId) ?? textOrNull(envelopeData?.externalId),
+      providerStatus,
+      receiptUrl: textOrNull(transparent?.receiptUrl),
+      devMode: transparent?.devMode === true,
+      skinPurchaseId,
+    });
+    if (skinAnswer) return skinAnswer;
+    if (!donations) {
+      // Skins are on and donations are off: an event with no purchase is recorded as ignored, nothing else.
+      await env.DB.prepare("INSERT OR IGNORE INTO abacatepay_webhook_events (id, event, charge_id) VALUES (?, ?, ?)")
+        .bind(eventId, eventName, chargeId)
+        .run();
+      return json({ ok: true, applied: false }, { headers: NO_STORE });
+    }
+  }
   const next = webhookStatus(eventName, providerStatus);
   const charge: PixCharge | null =
     chargeId && next

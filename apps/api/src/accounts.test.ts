@@ -156,7 +156,7 @@ describe("feature flag and origin", () => {
   it("hides every account route while accounts are disabled, and says so in /config", async () => {
     env.ACCOUNTS_ENABLED = "false";
     const moderation = { presence: false, block: false };
-    expect((await call("GET", "/config")).body).toEqual({ accounts: false, files: false, withdrawal: false, moderation, residentialPlots: false, donations: false, ngoLevels: false });
+    expect((await call("GET", "/config")).body).toEqual({ accounts: false, files: false, withdrawal: false, moderation, residentialPlots: false, donations: false, skins: false, skinPurchases: false, ngoLevels: false });
     expect((await call("GET", "/me")).body.error).toBe("accounts_disabled");
     expect((await call("POST", "/auth/register", {})).status).toBe(404);
   });

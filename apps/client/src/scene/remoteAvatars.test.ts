@@ -1,17 +1,22 @@
-import { Matrix4, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { BufferGeometry, Matrix4, Vector3 } from "three";
+import { describe, expect, it, vi } from "vitest";
 
 import { COSMETICS, DEFAULT_LOOK, isPaid, type Look, SLOTS } from "@vila/shared/game/cosmetics";
+import { NATIVE_FULL_SKINS } from "@vila/shared/game/full-skins";
 import { ROOM_CAPACITY } from "@vila/shared/net/protocol";
 
-import { AVATAR_SIZE, avatarParts } from "./models";
+import type { SkinSummary } from "../lib/api";
+import { avatarParts, fullSkinRig, type AvatarRig } from "./models";
+import { remoteAssetToLoad, retainAvatars, type CachedAvatar } from "./RemotePlayers";
 import { mergeRemoteAvatars, REMOTE_PARTS, remoteTexture, writePart } from "./remoteAvatars";
 import { voxelGeometries } from "./Voxels";
 
-const KEYS = ["body", "legL", "legR", "armL", "armR"] as const;
+const KEYS = ["head", "torso", "legL", "legR", "armL", "armR"] as const;
 const partsOf = (look: Look) => {
-  const voxels = avatarParts(look);
-  return KEYS.map((k) => voxelGeometries(voxels[k], AVATAR_SIZE)[0] ?? null);
+  const rig = avatarParts(look);
+  const list = KEYS.map((k) => voxelGeometries(rig[k], rig.size));
+  while (list.length < REMOTE_PARTS) list.push([]);
+  return list;
 };
 
 /**
@@ -31,6 +36,13 @@ function allLooks(count = ROOM_CAPACITY): Look[] {
   });
 }
 
+const facesOf = (rig: AvatarRig) => {
+  const list = KEYS.map((k) => voxelGeometries(rig[k], rig.size));
+  for (const a of rig.attachments) list.push(voxelGeometries(a.voxels, a.size));
+  while (list.length < REMOTE_PARTS) list.push([]);
+  return list;
+};
+
 describe("remote avatars as one mesh", () => {
   it("draws a full room of distinct looks as one geometry, with a row per part of every slot", () => {
     const looks = allLooks();
@@ -38,19 +50,25 @@ describe("remote avatars as one mesh", () => {
     expect(looks.length).toBeGreaterThanOrEqual(remotes);
     const slots = looks.slice(0, remotes).map(partsOf);
     const merged = mergeRemoteAvatars(slots);
-    const expected = slots.flat().reduce((n, g) => n + (g ? g.getAttribute("position").count : 0), 0);
+    const expected = slots.flat(2).reduce((n, g) => n + (g ? g.getAttribute("position").count : 0), 0);
     expect(merged.getAttribute("position").count).toBe(expected);
     const rows = new Set(merged.getAttribute("aRow").array as Float32Array);
     expect(Math.max(...rows)).toBeLessThan(remotes * REMOTE_PARTS);
-    // One draw call, and a triangle cost that leaves the village most of the 250 000 budget even twice
-    // (scene and shadow pass).
     const triangles = merged.getIndex()!.count / 3;
     expect(2 * triangles).toBeLessThan(100_000);
-    // Indices point inside the merged vertices.
     const index = merged.getIndex()!.array;
     let max = 0;
     for (const i of index) max = Math.max(max, i);
     expect(max).toBeLessThan(expected);
+  });
+
+  it("draws 39 premium full-body skins inside the same triangle bound", () => {
+    const rig = fullSkinRig(NATIVE_FULL_SKINS[0]);
+    const slots = Array.from({ length: ROOM_CAPACITY - 1 }, () => facesOf(rig));
+    const merged = mergeRemoteAvatars(slots);
+    const triangles = merged.getIndex()!.count / 3;
+    expect(2 * triangles).toBeLessThan(100_000);
+    expect(merged.getAttribute("aGlow")).toBeDefined();
   });
 
   it("keeps each part's vertices on its own row", () => {
@@ -60,13 +78,15 @@ describe("remote avatars as one mesh", () => {
     const row = merged.getAttribute("aRow").array as Float32Array;
     let v = 0;
     [a, b].forEach((parts, slot) =>
-      parts.forEach((g, part) => {
-        if (!g) return;
-        const n = g.getAttribute("position").count;
-        expect(row[v]).toBe(slot * REMOTE_PARTS + part);
-        expect(row[v + n - 1]).toBe(slot * REMOTE_PARTS + part);
-        v += n;
-      })
+      parts.forEach((roles, part) =>
+        roles.forEach((g) => {
+          if (!g) return;
+          const n = g.getAttribute("position").count;
+          expect(row[v]).toBe(slot * REMOTE_PARTS + part);
+          expect(row[v + n - 1]).toBe(slot * REMOTE_PARTS + part);
+          v += n;
+        })
+      )
     );
   });
 
@@ -84,7 +104,42 @@ describe("remote avatars as one mesh", () => {
     writePart(data, 3, 2, m);
     const at = (3 * REMOTE_PARTS + 2) * 16;
     expect(Array.from(data.subarray(at, at + 16))).toEqual(m.elements);
-    // The translation is the fourth texel (column), as the shader reads it.
     expect(Array.from(data.subarray(at + 12, at + 15))).toEqual([1, 2, 3]);
+  });
+});
+
+describe("remote avatar caches", () => {
+  it("disposes the look modes that left the roster and keeps the visible ones", () => {
+    const kept = new BufferGeometry();
+    const gone = new BufferGeometry();
+    const goneAttachment = new BufferGeometry();
+    const keptDispose = vi.spyOn(kept, "dispose");
+    const goneDispose = vi.spyOn(gone, "dispose");
+    const goneAttachmentDispose = vi.spyOn(goneAttachment, "dispose");
+    const rig = avatarParts(DEFAULT_LOOK);
+    const cache = new Map<string, CachedAvatar>([
+      ["kept", { list: [[kept]], rig }],
+      ["gone", { list: [[gone], [goneAttachment], [null]], rig }],
+    ]);
+
+    retainAvatars(cache, new Set(["kept"]));
+
+    expect([...cache.keys()]).toEqual(["kept"]);
+    expect(goneDispose).toHaveBeenCalledTimes(1);
+    expect(goneAttachmentDispose).toHaveBeenCalledTimes(1);
+    expect(keptDispose).not.toHaveBeenCalled();
+    kept.dispose();
+  });
+
+  it("only requests a remote skin the catalogue published with that exact hash, and never retries a failure", () => {
+    const published = { slug: "xmas_free", assetHash: "abc" } as SkinSummary;
+    const ref = { slug: "xmas_free", hash: "abc" };
+    const none = new Set<string>();
+    expect(remoteAssetToLoad(ref, [published], {}, none)).toEqual(ref);
+    expect(remoteAssetToLoad({ slug: "xmas_free", hash: "other" }, [published], {}, none)).toBeNull();
+    expect(remoteAssetToLoad({ slug: "not_in_catalogue", hash: "abc" }, [published], {}, none)).toBeNull();
+    expect(remoteAssetToLoad({ slug: "full_royal_elf", hash: "native" }, [], {}, none)).toBeNull();
+    expect(remoteAssetToLoad(ref, [published], { "xmas_free:abc": {} }, none)).toBeNull();
+    expect(remoteAssetToLoad(ref, [published], {}, new Set(["xmas_free:abc"]))).toBeNull();
   });
 });

@@ -10,13 +10,14 @@ import { PALETTE as P } from "@vila/shared/game/world";
 import { bird, cat, dog, owl, rabbit } from "../gen/animals";
 import { castRig } from "../gen/cast";
 import { villager } from "../gen/characters";
-import { AVATAR_SIZE, avatarParts, HIP_Y } from "../models";
+import { AVATAR_SIZE, avatarParts, HIP_Y, type AvatarRig, type Voxel } from "../models";
 import { buildCast, packVisible } from "./castGeometry";
 
 const RIGS = LIFE_CAST.map((c) => castRig(c.kind, c.seed));
 const CAST = buildCast(RIGS, () => [1, 1, 1]);
 const TRIANGLES = 7_766;
 const cells = (voxels: ReadonlyArray<readonly [number, number, number, string]>) => new Set(voxels.map(([x, y, z, c]) => `${x},${y},${z},${c}`));
+const bodyOf = (rig: AvatarRig): Voxel[] => [...rig.torso, ...rig.head.map(([x, y, z, c]) => [x, y + 6, z, c] as Voxel)];
 
 describe("the rigs of the cast", () => {
   it("keeps the look of the villagers and animals that were decor: same seed, same voxels, now in parts", () => {
@@ -73,6 +74,7 @@ describe("the rigs of the cast", () => {
     const santa = RIGS[LIFE_CAST.findIndex((c) => c.id === "santa")];
     const body = santa.parts[0].voxels;
     const avatar = avatarParts();
+    const avatarBody = bodyOf(avatar);
     const span = (voxels: ReadonlyArray<readonly [number, number, number, string]>, axis: 0 | 1 | 2) => Math.max(...voxels.map((v) => v[axis])) - Math.min(...voxels.map((v) => v[axis])) + 1;
     /** The widest row of the coat: the torso, without the arms (which are parts of their own). */
     const torso = (voxels: ReadonlyArray<readonly [number, number, number, string]>, rows: [number, number]) => voxels.filter((v) => v[1] >= rows[0] && v[1] <= rows[1]);
@@ -80,8 +82,8 @@ describe("the rigs of the cast", () => {
     // deep (belly in front, sack behind).
     const top = (voxels: ReadonlyArray<readonly [number, number, number, string]>) => Math.max(...voxels.map((v) => v[1])) + 1;
     expect(HIP_Y).toBe(3 * AVATAR_SIZE);
-    expect((top(body) * santa.size) / (top(avatar.body) * AVATAR_SIZE)).toBeGreaterThan(1.3);
-    const coat = torso(body, [3, 4]), avatarCoat = torso(avatar.body, [3, 5]);
+    expect((top(body) * santa.size) / (top(avatarBody) * AVATAR_SIZE)).toBeGreaterThan(1.3);
+    const coat = torso(body, [3, 4]), avatarCoat = torso(avatarBody, [3, 5]);
     expect((span(coat, 0) * santa.size) / (span(avatarCoat, 0) * AVATAR_SIZE)).toBeGreaterThan(2);
     expect((span(coat, 2) * santa.size) / (span(avatarCoat, 2) * AVATAR_SIZE)).toBeGreaterThan(4);
     // What no avatar has: a white beard over the chest, a black belt all the way round with a gold buckle,
@@ -92,7 +94,7 @@ describe("the rigs of the cast", () => {
     expect(at((v) => v[1] === 3 && v[2] === 2, P.gold)).toBe(1);
     expect(at((v) => v[1] === 2, P.cream)).toBeGreaterThanOrEqual(10);
     expect(at((v) => v[2] <= -2 && v[1] >= 3 && v[1] <= 6, P.wood)).toBeGreaterThanOrEqual(20);
-    expect(avatar.body.some((v) => v[2] <= -2 || v[2] >= 2)).toBe(false);
+    expect(avatarBody.some((v) => v[2] <= -2 || v[2] >= 2)).toBe(false);
     // And he is the largest person of the cast.
     LIFE_CAST.forEach((c, i) => {
       if (isPerson(c.kind) && c.id !== "santa") expect(RIGS[i].size, c.id).toBeLessThan(santa.size);

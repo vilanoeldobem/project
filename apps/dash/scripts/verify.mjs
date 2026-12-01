@@ -70,6 +70,7 @@ const cors = { "Access-Control-Allow-Origin": dashOrigin, "Access-Control-Allow-
 const SECTIONS = [
   { menu: "Candidaturas", title: "Candidaturas de ONGs", file: "applications", states: { "accounts-off": 1 } },
   { menu: "ONGs e terrenos", title: "ONGs e terrenos", file: "lots", states: { "accounts-off": 1 } },
+  { menu: "Skins", title: "Skins", file: "skins", states: { "accounts-off": 1 } },
   { menu: "Auditoria", title: "Auditoria", file: "audit", states: { "accounts-off": 1 } },
   { menu: "Usuários e permissões", title: "Usuários e permissões", file: "users", states: { "accounts-off": 1, pending: 1 } },
   { menu: "Sistema", title: "Sistema", file: "system", states: { "api-health": 1, flags: 1 } },
@@ -165,7 +166,7 @@ for (const size of ["desktop", "mobile"]) {
       if ((await main.locator('[data-flag="accounts"]').innerText().catch(() => "")) !== "Desligado") errors.push(`${name}: the accounts flag must read "Desligado"`);
       if (!(await main.getByRole("link", { name: /\/health$/ }).count())) errors.push(`${name}: no link to the realtime server's /health`);
     }
-    if (section.file === "pending" || section.file === "audit" || section.file === "users" || section.file === "applications") {
+    if (section.file === "pending" || section.file === "audit" || section.file === "users" || section.file === "applications" || section.file === "skins") {
       // Nothing that pretends to work: these states have no button at all.
       const buttons = await main.getByRole("button").count();
       if (buttons) errors.push(`${name}: ${buttons} button(s) in a section that has nothing to act on`);

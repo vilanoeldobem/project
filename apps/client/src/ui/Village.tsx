@@ -99,7 +99,7 @@ export function ShopPanel({ shopId }: { shopId: string }) {
         <p className="lead">Esta loja está fechada. O provador é grátis: experimente os visuais e equipe o que já é seu.</p>
         <p className="note">Tema: {theme}.</p>
         <Wardrobe shopId={shopId} />
-        <p className="note">Nada é vendido na Vila.</p>
+        <p className="note">Nada é vendido nesta loja.</p>
       </div>
     </Panel>
   );
@@ -162,7 +162,7 @@ export function SitePanel({ siteId }: { siteId: string }) {
           <dt>Onde fica</dt>
           <dd>{streetLabel(site.ring)}</dd>
         </dl>
-        <p className="note">{site.use === "civic" ? "Este prédio é cenário da Vila: não há atendimento e nada é vendido aqui." : "Um lugar para passear. Nada é vendido na Vila."}</p>
+        <p className="note">{site.use === "civic" ? "Este prédio é cenário da Vila: não há atendimento e nada é vendido aqui." : "Um lugar para passear. Nada é vendido aqui."}</p>
       </div>
     </Panel>
   );

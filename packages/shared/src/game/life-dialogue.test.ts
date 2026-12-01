@@ -59,7 +59,7 @@ describe("what the village's characters say (IMPL-0025, PROPOSTA)", () => {
     ];
     for (const line of text) for (const [what, pattern] of banned) expect(pattern.test(line), `${what}: "${line}"`).toBe(false);
     // The established line is the only one that names selling, and it denies it.
-    expect(NOTHING_SOLD).toBe("Nada é vendido na Vila.");
+    expect(NOTHING_SOLD).toBe("Nada é vendido aqui.");
     expect([...LINES].filter((l) => /vend/i.test(l))).toEqual([NOTHING_SOLD]);
     // The global donation and the NGOs are two paths: no line mixes them, and the donation is always a choice.
     for (const line of LINES) {
@@ -78,12 +78,12 @@ describe("what the village's characters say (IMPL-0025, PROPOSTA)", () => {
     expect(lifeTalk({ kind: "lumberjack", place: "yard", activity: "chop", hour: 10, snow: 0.2 })!.lines).toEqual([
       "Eu corto e empilho lenha aqui, na beira da floresta.",
       "O pátio da lenha está fechado.",
-      "Nada é vendido na Vila.",
+      "Nada é vendido aqui.",
     ]);
     expect(lifeTalk({ kind: "lumberjack", place: "street", activity: "carry", hour: 10, snow: 0.2 })!.lines).toEqual([
       "Estou levando umas achas para perto do Empório da Lareira. Eu corto a lenha na beira da floresta.",
       "O pátio da lenha está fechado.",
-      "Nada é vendido na Vila.",
+      "Nada é vendido aqui.",
     ]);
     expect(lifeTalk({ kind: "lumberjack", place: "street", activity: "rest", hour: 12.5, snow: 0.2 })!.lines[0]).toBe("Parei um pouco para descansar os braços. Eu corto e empilho lenha na beira da floresta.");
   });
@@ -97,7 +97,7 @@ describe("what the village's characters say (IMPL-0025, PROPOSTA)", () => {
         expect(lines[1]).toContain("A loja está fechada.");
         expect(lines[2]).toBe(NOTHING_SOLD);
       }
-      expect(lifeTalk({ kind: "shopkeeper", place: "shop", activity: "tend", hour: 14, snow: 0, shopId: shop.id })!.lines).toEqual([`Este lugar se chama ${SHOP_COPY[i].name}. O tema é ${SHOP_COPY[i].theme}.`, "A loja está fechada.", "Nada é vendido na Vila."]);
+      expect(lifeTalk({ kind: "shopkeeper", place: "shop", activity: "tend", hour: 14, snow: 0, shopId: shop.id })!.lines).toEqual([`Este lugar se chama ${SHOP_COPY[i].name}. O tema é ${SHOP_COPY[i].theme}.`, "A loja está fechada.", "Nada é vendido aqui."]);
     });
     expect(lifeTalk({ kind: "shopkeeper", place: "shop", activity: "sweep", hour: 10, snow: 0, shopId: "shop-01" })!.lines[1]).toBe("A loja está fechada. Eu varro a neve da porta.");
   });

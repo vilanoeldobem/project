@@ -18,18 +18,19 @@ const CASES = [
   ["spawn, zoomed out, 06:20, clear, a house on every lot", "2026-12-20T06:20", "CLEAR_FROST", 1.6, null, true],
   ["second street, zoomed out, 06:20, clear, a house on every lot", "2026-12-20T06:20", "CLEAR_FROST", 1.6, [10, 53], true],
   ["outer street, zoomed out, 15:30, clear, a house on every lot", "2026-12-20T15:30", "CLEAR_FROST", 1.6, [16, 80], true],
+  ["spawn, full Frost Guardian skin", "2026-12-20T12:00", "SNOW", 1, undefined, false, "full_frost_guardian"],
 ];
 
 const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const over = [];
-for (const [name, time, weather, zoom, at, demo] of CASES) {
+for (const [name, time, weather, zoom, at, demo, skin] of CASES) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
   await page.addInitScript((zoom) => {
     localStorage.setItem("vila.environment.v1", JSON.stringify({ quality: "medium", multiplayer: false }));
     localStorage.setItem("vila.zoom.v1", String(zoom));
   }, zoom);
   const sep = url.includes("?") ? "&" : "?";
-  await page.goto(`${url}${sep}envTime=${time}&envWeather=${weather}&envDebug=1${demo ? "&villageDemo=full" : ""}`, { waitUntil: "load" });
+  await page.goto(`${url}${sep}envTime=${time}&envWeather=${weather}&envDebug=1${demo ? "&villageDemo=full" : ""}${skin ? `&skinDemo=${skin}` : ""}`, { waitUntil: "load" });
   await page.waitForSelector("canvas", { timeout: 90000 });
   await arrive(page, [], name);
   if (at) await page.evaluate(([x, z]) => window.__vila.extra.teleport(x, z), at);

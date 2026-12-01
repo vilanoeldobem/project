@@ -1,6 +1,7 @@
 /** Code-generated voxel models: [x, y, z, colour]. Origin on the ground, model centred. */
 import { darkenHex, type Appearance } from "@vila/shared/game/appearance";
 import { DEFAULT_LOOK, type Look, SLOTS } from "@vila/shared/game/cosmetics";
+import type { FullSkinDefinition, FullSkinRig, SkinAttachment } from "@vila/shared/game/full-skins";
 import { PALETTE as P } from "@vila/shared/game/world";
 
 import { applyLayer, backLayer, blouseBase, dressOverlay, faceLayer, handLayer, helmetLayer, pantsVoxels, shoesVoxels, specialLayer } from "./gen/cosmetics";
@@ -164,14 +165,35 @@ export const SHOULDER_Y = 6 * AVATAR_SIZE;
 export const walkSwing = (phase: number, run: number) => Math.sin(phase) * 0.75 * run;
 export const walkLift = (phase: number, run: number) => Math.abs(Math.sin(phase)) * 0.09 * run;
 
-export interface AvatarParts {
-  body: Voxel[];
-  /** Limbs hang below their pivot (y < 0); the pivot sits at x = ±1 (legs) or ±2 (arms) voxels. */
+export interface AvatarAttachment {
+  id: string;
+  voxels: Voxel[];
+  size: number;
+  /** World units, same frame as the body. */
+  pivot: [number, number, number];
+  parent: "head" | "torso";
+  animation: SkinAttachment["animation"];
+  phase: number;
+  mirror?: boolean;
+}
+
+/** Six articulated segments plus up to three animated attachments. */
+export interface AvatarRig {
+  head: Voxel[];
+  torso: Voxel[];
   legL: Voxel[];
   legR: Voxel[];
   armL: Voxel[];
   armR: Voxel[];
+  attachments: AvatarAttachment[];
+  size: number;
+  rig: FullSkinRig;
 }
+
+export const BASE_RIG: FullSkinRig = {
+  headY: 6 * AVATAR_SIZE, hipY: HIP_Y, shoulderY: SHOULDER_Y,
+  legLX: -AVATAR_SIZE, legRX: AVATAR_SIZE, armLX: -2 * AVATAR_SIZE, armRX: 2 * AVATAR_SIZE,
+};
 
 /**
  * Avatar split into body and four limbs so it can walk (draw with AVATAR_SIZE). Front = +z. The look (ten
@@ -183,7 +205,7 @@ export interface AvatarParts {
  * that way). With it, the base head, hair, skin, eyes and facial hair are drawn before the cosmetic layers:
  * this is the player's own appearance, stored in this browser only.
  */
-export function avatarParts(look: Look = DEFAULT_LOOK, appearance?: Appearance): AvatarParts {
+export function avatarParts(look: Look = DEFAULT_LOOK, appearance?: Appearance): AvatarRig {
   const skin = appearance?.skin ?? P.skin;
   let body: Voxel[] = appearance ? dedupe(appearanceVoxels(appearance)) : [];
   if (!appearance) {
@@ -221,7 +243,33 @@ export function avatarParts(look: Look = DEFAULT_LOOK, appearance?: Appearance):
     else if (target === "armRight") armR = applyLayer(armR, layer);
     else body = applyLayer(body, layer);
   }
-  return { body: dedupe(body), legL: dedupe(legL), legR: dedupe(legR), armL: dedupe(armL), armR: dedupe(armR) };
+  const clean = dedupe(body);
+  return {
+    head: dedupe(clean.filter((v) => v[1] >= 6).map(([x, y, z, c]) => [x, y - 6, z, c] as Voxel)),
+    torso: dedupe(clean.filter((v) => v[1] < 6)),
+    legL: dedupe(legL), legR: dedupe(legR), armL: dedupe(armL), armR: dedupe(armR),
+    attachments: [], size: AVATAR_SIZE, rig: BASE_RIG,
+  };
+}
+
+/** Converts one validated full-skin definition into the render rig; no shared cosmetic layer is applied. */
+export function fullSkinRig(def: FullSkinDefinition): AvatarRig {
+  const part = (list: FullSkinDefinition["parts"][keyof FullSkinDefinition["parts"]]): Voxel[] =>
+    dedupe(list.map(([x, y, z, c]) => [x, y, z, c] as Voxel));
+  return {
+    head: part(def.parts.head), torso: part(def.parts.torso),
+    legL: part(def.parts.legL), legR: part(def.parts.legR), armL: part(def.parts.armL), armR: part(def.parts.armR),
+    attachments: def.attachments.map((a) => ({
+      id: a.id, voxels: dedupe(a.voxels.map(([x, y, z, c]) => [x, y, z, c] as Voxel)), size: a.size,
+      pivot: a.pivot, parent: a.parent ?? "torso", animation: a.animation, phase: a.phase ?? 0, ...(a.mirror ? { mirror: true } : {}),
+    })),
+    size: def.size, rig: def.rig,
+  };
+}
+
+/** The full skin wins completely; otherwise the ordinary look/appearance rig is composed. */
+export function avatarRig(look: Look, appearance: Appearance | undefined, fullSkin: FullSkinDefinition | null): AvatarRig {
+  return fullSkin ? fullSkinRig(fullSkin) : avatarParts(look, appearance);
 }
 
 /** Head, hair, eyes, beard and mustache of one appearance, in avatar voxels (before the cosmetic layers). */

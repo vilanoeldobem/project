@@ -217,3 +217,47 @@ describe("removal request (PROPOSTA, IMPL-0021)", () => {
     expect(REMOVE_MAX_PER_MINUTE).toBe(10);
   });
 });
+
+describe("full-body skin messages (IMPL-0038)", () => {
+  it("round-trips a skin reference, a clear and the welcome capability", async () => {
+    const { encodeFullSkin, SKIN_CAP } = await import("./protocol");
+    const skin = { slug: "full_royal_elf", hash: "native" };
+    expect(decodeClient(encodeFullSkin(skin))).toEqual({ t: "f", skin });
+    expect(decodeClient(encodeFullSkin(null))).toEqual({ t: "f", skin: null });
+    expect(decodeServer(encodeServer({ t: "f", id: 4, skin }))).toEqual({ t: "f", id: 4, skin });
+    expect(decodeServer(encodeServer({ t: "f", id: 4, skin: null }))).toEqual({ t: "f", id: 4, skin: null });
+    expect(decodeServer(encodeServer({ t: "w", id: 3, room: 1, caps: [SKIN_CAP] }))).toEqual({
+      t: "w", id: 3, room: 1, caps: [SKIN_CAP],
+    });
+    expect(decodeServer(encodeServer({ t: "w", id: 3, room: 1 }))).toEqual({ t: "w", id: 3, room: 1 });
+  });
+
+  it("keeps every native skin message inside 96 bytes and the look code unchanged", async () => {
+    const { NATIVE_FULL_SKINS } = await import("../game/full-skins");
+    const { encodeFullSkin } = await import("./protocol");
+    const { DEFAULT_LOOK } = await import("../game/cosmetics");
+    const { encodeLook } = await import("./protocol");
+    expect(encodeLook(DEFAULT_LOOK)).toBe('["k","0000000000"]');
+    for (const skin of NATIVE_FULL_SKINS) {
+      const raw = encodeFullSkin({ slug: skin.slug, hash: "native" });
+      expect(raw.length, skin.slug).toBeLessThanOrEqual(MAX_MESSAGE_BYTES);
+      expect(decodeClient(raw)).toEqual({ t: "f", skin: { slug: skin.slug, hash: "native" } });
+    }
+  });
+
+  it("rejects malformed skin references", () => {
+    for (const bad of [
+      '["f"]',
+      '["f","full_royal_elf"]',
+      '["f","Full_Royal_Elf","native"]',
+      '["f","full_royal_elf","NATIVE"]',
+      '["f","full_royal_elf","0123456789abcde"]',
+      '["f","full_royal_elf","native",1]',
+      '["f",null,1]',
+      '["f",{"slug":"x"}]',
+    ])
+      expect(decodeClient(bad), bad).toBeNull();
+    for (const bad of ['["f",4,"Full_Royal_Elf","native"]', '["f",4,"full_royal_elf","bad"]', '["f",4]'])
+      expect(decodeServer(bad), bad).toBeNull();
+  });
+});

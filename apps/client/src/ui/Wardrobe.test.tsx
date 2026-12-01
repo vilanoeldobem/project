@@ -8,6 +8,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { COSMETICS_V2, isPaid } from "@vila/shared/game/cosmetics-v2";
+import { NATIVE_FULL_SKINS } from "@vila/shared/game/full-skins";
+
+import { useAccount } from "../lib/account";
+import { useSkins } from "../game/skins";
+import { useVila } from "../game/store";
 import { SHOW_PAID_PREVIEWS, Wardrobe } from "./Wardrobe";
 
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -41,6 +46,23 @@ describe("the wardrobe (P08)", () => {
     expect(read).not.toMatch(/R\$|\bpreço\b|\bmoedas?\b|\bpag(ar|amento|o)\b|\bcarrinho\b|\balug\w+\b|\bcompras?\b/i);
   });
 
+  it("shows the equipped full skin in the portrait when no preview is chosen", () => {
+    const vila = useVila.getInitialState();
+    const previous = vila.fullSkinId;
+    try {
+      vila.fullSkinId = null;
+      const portrait = /<svg class="avatar-portrait"[\s\S]*?<\/svg>/;
+      const standard = renderToStaticMarkup(<Wardrobe />).match(portrait)?.[0] ?? "";
+      vila.fullSkinId = "full_royal_elf";
+      const html = renderToStaticMarkup(<Wardrobe />);
+      expect(text(html)).toContain("Seu visual atual");
+      expect(html).toContain('aria-label="Seu personagem"');
+      expect(html.match(portrait)?.[0] ?? "").not.toBe(standard);
+    } finally {
+      vila.fullSkinId = previous;
+    }
+  });
+
   it("shows only the categories of a shop, and all of them for an unknown id", () => {
     const shop = renderToStaticMarkup(<Wardrobe shopId="shop-02" />);
     const read = text(shop);
@@ -50,5 +72,36 @@ describe("the wardrobe (P08)", () => {
     expect(read).toContain("Mão direita");
     expect(read).not.toContain("Capacete");
     expect((renderToStaticMarkup(<Wardrobe shopId="nope" />).match(/aria-pressed=/g) ?? []).length).toBe(10);
+  });
+});
+
+describe("the full-body skin shelf (IMPL-0038)", () => {
+  it("shows the five premium cards with prices and keeps the ten-slot paid layers hidden", () => {
+    // renderToStaticMarkup uses zustand's initial snapshot; mutate it for this SSR-only check.
+    const account = useAccount.getInitialState();
+    Object.assign(account, { enabled: true, skins: true, skinPurchases: true, user: null });
+    const skins = useSkins.getInitialState();
+    Object.assign(skins, {
+      status: "ready",
+      catalog: NATIVE_FULL_SKINS.map((skin) => ({
+        id: skin.slug, slug: skin.slug, name: skin.name, description: "", priceCents: 2990, isPaid: true,
+        tier: "mythic", vfxPreset: skin.vfx, assetHash: null, builtin: true,
+      })),
+      definitions: Object.fromEntries(NATIVE_FULL_SKINS.map((skin) => [`${skin.slug}:native`, skin])),
+      owned: new Set(),
+    });
+    try {
+      const html = renderToStaticMarkup(<Wardrobe />);
+      const read = text(html);
+      expect(html).toContain("data-skin-shop");
+      expect(html.match(/data-item-id="full_/g) ?? []).toHaveLength(5);
+      expect(read).toContain("Skins completas");
+      expect(read).toContain("R$ 29,90");
+      expect(read).toContain("Entre para comprar");
+      expect(html).not.toContain("helmet-crown");
+    } finally {
+      Object.assign(account, { enabled: false, skins: false, skinPurchases: false, user: null });
+      Object.assign(skins, { status: "off", catalog: [], owned: new Set() });
+    }
   });
 });

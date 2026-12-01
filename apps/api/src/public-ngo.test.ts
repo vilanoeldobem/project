@@ -186,6 +186,8 @@ it.each([3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])("answers every always-on 
       moderation: { block: accounts && Boolean(flags & 32), presence: accounts && Boolean(flags & 64) },
       residentialPlots: accounts && Boolean(flags & 128),
       donations: Boolean(flags & 256),
+      skins: false,
+      skinPurchases: false,
       ngoLevels: Boolean(flags & 256) && Boolean(flags & 512),
     });
     // `/lots` keeps its shape and its rows: the eight lots of 0002 everywhere, twelve once 0012 is applied, and

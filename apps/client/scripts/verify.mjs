@@ -185,11 +185,11 @@ for (const [name, time, weather, zoom, at, demo] of [
   //  the places of the rings, IMPL-0031: the bank, the first park, its street billboard and the screen of the
   //  first square), the action, the panel's title, sentences the panel must show]
   const places = [
-    ["shop", 5, 25.5, /Ver loja/, "Oficina de Brinquedos", ["Esta loja está fechada.", "O provador é grátis", "Nada é vendido na Vila."]],
+    ["shop", 5, 25.5, /Ver loja/, "Oficina de Brinquedos", ["Esta loja está fechada.", "O provador é grátis", "Nada é vendido nesta loja."]],
     ["billboard", 8.4, 25.5, /Ler placa/, "Placa 2", ["As placas mostram avisos da própria Vila.", "No telhado da loja Oficina de Brinquedos"]],
     ["plot", 16.5, 81.25, /Ver terreno residencial/, "Terreno 2 · Bairro da Floresta", ["Os terrenos residenciais não têm dono.", "A casa neste terreno é cenário: ninguém mora nela."]],
     ["civic", 32.7, 22.1, /Ver prédio/, "Banco da Vila", ["O prédio do banco", "Este prédio é cenário da Vila: não há atendimento e nada é vendido aqui."]],
-    ["park", -11, -54.25, /Ver parque/, "Parque dos Pinheiros", ["Um parque com coreto", "Nada é vendido na Vila."]],
+    ["park", -11, -54.25, /Ver parque/, "Parque dos Pinheiros", ["Um parque com coreto", "Nada é vendido aqui."]],
     ["outdoor", -8.8, -54.25, /Ler placa/, "Outdoor 1", ["As placas mostram avisos da própria Vila.", "Em: Parque dos Pinheiros"]],
     ["screen", -31.15, -23.65, /Ler placa/, "Telão 1", ["As placas mostram avisos da própria Vila.", "Em: Praça da Fonte"]],
   ];

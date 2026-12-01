@@ -58,6 +58,8 @@ import { getProgress, postEvents } from "./progress";
 import { publicNgo } from "./public-ngo";
 import { readiness } from "./readiness";
 import { residentialPlots, residentialPlotsEnabled } from "./residential-plots";
+import { createSkinPurchase, getSkinPurchase, simulateSkinPurchase } from "./skin-purchases";
+import { adminSkinPurchases, createSkin, deleteSkin, listAdminSkins, listPublicSkins, mySkins, previewSkin, skinAsset, updateSkin } from "./skins";
 import { decidePhoto, deleteOwnPhoto, listPhotos, pendingPhotos, photoContent, uploadPhoto } from "./ngo-photos";
 import { withdrawNgo } from "./ngo-withdrawal";
 import { consumeTicket, issueTicket } from "./presence-moderation";
@@ -120,6 +122,16 @@ export interface Env {
   NGO_FILES_ENABLED?: string;
   /** "true" turns on donations and the AbacatePay reconciliation (PROPOSTA; IMPL-0023, PEN-004/PEN-006/PEN-026). Off in production. */
   DONATIONS_ENABLED?: string;
+  /**
+   * "true" turns on the full-body skin catalogue, its admin routes and the skin asset route (IMPL-0038). On in
+   * production, staging and the local dev script; a database without migration 0017 answers 503 schema_outdated.
+   */
+  SKINS_ENABLED?: string;
+  /**
+   * "true" turns on the Pix checkout of paid full-body skins (IMPL-0038). Needs SKINS_ENABLED and
+   * ACCOUNTS_ENABLED (the purchase routes live under /me). On in production, staging and the local dev script.
+   */
+  SKIN_PURCHASES_ENABLED?: string;
   /** Opt-in local rehearsal of the account rules requested in #65. */
   LOCAL_ACCOUNT_ACTIONS?: string;
   /** Opt-in for the four account actions on the isolated staging Worker. */
@@ -272,7 +284,7 @@ export function corsHeaders(origin: string | null, env: Env): Record<string, str
   return {
     "Access-Control-Allow-Origin": origin,
     ...(accountOrigins(env).includes(origin) ? { "Access-Control-Allow-Credentials": "true" } : {}),
-    "Access-Control-Allow-Methods": "GET, HEAD, POST, DELETE, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, HEAD, POST, PATCH, DELETE, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type, X-Vila-Account, X-Vila-Caption",
     "Access-Control-Max-Age": "86400",
     Vary: "Origin",
@@ -304,8 +316,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   const method = request.method;
   const accountRequest = ACCOUNT_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
   const serverRequest = pathname === CONSUME_TICKET;
-  // A donation route reaching an older schema answers 503 schema_outdated, like the account routes do.
+  // A donation or skin route reaching an older schema answers 503 schema_outdated, like the account routes do.
   const donationRequest = pathname === "/webhooks/abacatepay" || pathname.startsWith("/donations/") || /^\/ngos\/[^/]+\/donation-info$/.test(pathname);
+  const skinsRequest = pathname === "/skins" || pathname.startsWith("/skins/");
   if (method === "OPTIONS") return new Response(null, { status: 204 });
   try {
     if (method === "POST" && pathname === "/webhooks/abacatepay") return noStore(await abacateWebhook(request, env));
@@ -338,6 +351,9 @@ async function route(request: Request, env: Env): Promise<Response> {
           residentialPlots: residentialPlotsEnabled(env),
           // Public lookup, external redirects and reconciliation work independently of the account feature.
           donations: env.DONATIONS_ENABLED === "true",
+          // Full-body skins (IMPL-0038): the catalogue is public; checkout needs the second flag and accounts.
+          skins: env.SKINS_ENABLED === "true",
+          skinPurchases: env.SKINS_ENABLED === "true" && env.SKIN_PURCHASES_ENABLED === "true",
           ...(rehearsesAccountActions(env) ? { [env.ENVIRONMENT === "staging" ? "stagingAccountActions" : "localAccountActions"]: true } : {}),
           // Levels of the NGO buildings (IMPL-0032, PROPOSTA): a projection of the donations, on only with them.
           ngoLevels: ngoLevelsEnabled(env),
@@ -355,9 +371,13 @@ async function route(request: Request, env: Env): Promise<Response> {
       }
       case "/residential-plots":
         return await residentialPlots(env);
+      case "/skins":
+        return await listPublicSkins(env);
       case "/donations/config":
         return noStore(await getDonationConfig(env));
       default: {
+        const skinAssetPath = /^\/skins\/([a-z0-9_]{3,40})\/asset$/.exec(pathname);
+        if (skinAssetPath) return await skinAsset(env, skinAssetPath[1], url);
         const donationInfo = /^\/ngos\/([^/]+)\/donation-info$/.exec(pathname);
         if (donationInfo) return await getNgoDonationInfo(env, donationInfo[1]);
         const donation = /^\/donations\/([0-9a-f-]{36})$/.exec(pathname);
@@ -378,9 +398,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     // event tables of 0013, and the hold reason of a waiting event (0014). Never retry protected writes with weaker
     // guards.
     if (
-      (accountRequest || serverRequest || donationRequest) &&
+      (accountRequest || serverRequest || donationRequest || skinsRequest) &&
       err instanceof Error &&
-      /no such column: (?:[a-z_]+\.)?(?:files_deleting|file_write_token|blocked|hold_reason)\b|no such table: (?:ngo_withdrawals|moderation_tickets|donation_settings|ngo_payment_configs|donations|donation_redirects|abacatepay_webhook_events|donation_intents|abacatepay_pending_events)\b|has no column named hold_reason\b/i.test(err.message)
+      /no such column: (?:[a-z_]+\.)?(?:files_deleting|file_write_token|blocked|hold_reason|asset_hash)\b|no such table: (?:ngo_withdrawals|moderation_tickets|donation_settings|ngo_payment_configs|donations|donation_redirects|abacatepay_webhook_events|donation_intents|abacatepay_pending_events|skins|skin_purchases|user_skin_entitlements)\b|has no column named hold_reason\b/i.test(err.message)
     )
       return errorResponse(new HttpError(503, "schema_outdated"));
     // Never log request parameters or personal data; only the route and the error type.
@@ -413,6 +433,13 @@ async function accountRoute(request: Request, env: Env, url: URL): Promise<Respo
   if (is("GET", "/progress")) return getProgress(request, env);
   if (is("POST", "/progress/events")) return postEvents(request, env);
   if (is("GET", "/donations/my-title")) return getMyTitle(request, env);
+  if (is("GET", "/me/skins")) return mySkins(request, env);
+  const skinPurchase = /^\/me\/skins\/([a-z0-9_]{3,40})\/purchase$/.exec(pathname);
+  if (skinPurchase && method === "POST") return createSkinPurchase(request, env, skinPurchase[1]);
+  const skinPurchaseGet = /^\/me\/skins\/purchases\/([0-9a-f-]{36})$/.exec(pathname);
+  if (skinPurchaseGet && method === "GET") return getSkinPurchase(request, env, skinPurchaseGet[1]);
+  const skinSimulate = /^\/me\/skins\/purchases\/([0-9a-f-]{36})\/simulate$/.exec(pathname);
+  if (skinSimulate && method === "POST") return simulateSkinPurchase(request, env, skinSimulate[1]);
   if (is("GET", "/ngo/application")) return getApplication(request, env);
   if (is("POST", "/ngo/application")) return submitApplication(request, env);
   if (is("POST", "/ngo/photos")) return uploadPhoto(request, env);
@@ -437,6 +464,14 @@ async function accountRoute(request: Request, env: Env, url: URL): Promise<Respo
   if (adminFile && method === "GET") return downloadFileAdmin(request, env, adminFile[1], adminFile[2]);
   if (is("GET", "/admin/applications")) return listApplications(request, env);
   if (is("GET", "/admin/lots")) return listAdminLots(request, env);
+  if (is("GET", "/admin/skins")) return listAdminSkins(request, env);
+  if (is("POST", "/admin/skins")) return createSkin(request, env);
+  if (is("GET", "/admin/skins/purchases")) return adminSkinPurchases(request, env);
+  const skinPreview = /^\/admin\/skins\/([0-9a-f-]{36})\/preview$/.exec(pathname);
+  if (skinPreview && method === "GET") return previewSkin(request, env, skinPreview[1]);
+  const adminSkin = /^\/admin\/skins\/([0-9a-f-]{36})$/.exec(pathname);
+  if (adminSkin && method === "PATCH") return updateSkin(request, env, adminSkin[1]);
+  if (adminSkin && method === "DELETE") return deleteSkin(request, env, adminSkin[1]);
   if (is("GET", "/admin/audit")) return listAudit(request, env);
   if (is("GET", "/admin/users")) return listUsers(request, env);
   if (is("GET", "/admin/donations/overview")) return adminDonationOverview(request, env);

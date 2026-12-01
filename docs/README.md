@@ -1,7 +1,7 @@
 # Documentação técnica — Vila Noel do Bem
 
-> **Status:** Implementado (0.9.0) · **Versão do software:** 0.9.0 · **Schema D1:** v15 ·
-> **Atualizado em:** 2026-11-26
+> **Status:** Implementado (0.9.0) · **Versão do software:** 0.9.0 · **Schema D1:** v15 em produção (v17 no código) ·
+> **Atualizado em:** 2026-11-30
 > **Fonte de verdade:** código em `apps/` (`client`, `api`, `server`, `site`, `dash`), `packages/shared/` e `migrations/`;
 > produto em `vilanoeldobem/docs`
 
@@ -34,7 +34,8 @@ Organizada segundo [Diátaxis](https://diataxis.fr/): cada documento responde a 
 - [reference/display-boards.md](reference/display-boards.md) — placas da Vila (PROPOSTA): quatro formatos, tamanho das artes e como prepará-las.
 - [reference/quests.md](reference/quests.md) — missões narrativas `quests-v1` (PROPOSTA): estados, eventos, flags, NPCs, painel de doação e portão da casa publicada.
 - [reference/quests-v2.md](reference/quests-v2.md) — saga das Longas Noites (PROPOSTA, desligada): runtime, 10 livros, epílogo/pós-jogo, minijogos, marcos e lacunas.
-- [reference/storage.md](reference/storage.md) — schema D1, migrations, estados; arquivos de ONG no R2.
+- [reference/shop.md](reference/shop.md) — lojas fechadas, provador gratuito, skins completas pagas e o fluxo Pix (IMPL-0038).
+- [reference/storage.md](reference/storage.md) — schema D1, migrations, estados; arquivos de ONG e skins no R2.
 - [reference/versioning.md](reference/versioning.md) — SemVer, schema, changelog e release.
 - [reference/releases.md](reference/releases.md) — registro de cada publicação em produção: commit, hosts, schema, R2, bandeiras e conferências.
 
@@ -66,6 +67,7 @@ Organizada segundo [Diátaxis](https://diataxis.fr/): cada documento responde a 
 | Casa da ONG em cinco níveis conforme as doações | Implementado como PROPOSTA, desligado em produção e homologação (`NGO_LEVELS_ENABLED`; depende de `DONATIONS_ENABLED`); política PENDENTE (OQ-23) (IMPL-0032) | [api](reference/api.md#get-lots) · [0032](decisions/0032-ngo-building-levels.md) |
 | Vida na Vila: personagens e animais que andam | Implementado como PROPOSTA, visível (sem dado, rota nem mensagem novos); elenco, nomes, rotinas e falas PENDENTES do dono do produto (OQ-20) (IMPL-0025) | [architecture](reference/architecture.md#25-vida-na-vila-impl-0025-proposta) · [content](reference/content.md) · [0025](decisions/0025-village-life.md) |
 | Contas (P13, link mágico) | Implementado, desligado em produção até a revisão LGPD / ECA Digital (IMPL-0011) | [api](reference/api.md#contas-impl-0011) |
+| Skins completas pagas | Implementado (IMPL-0038): cinco skins nativas, upload no painel e Pix pela AbacatePay; flags ligadas em produção/homologação, mas a vitrine exige contas e a migration 0017 **não aplicada em produção**; catálogo administrativo e direito no servidor | [shop](reference/shop.md) · [api](reference/api.md#skins-completas-impl-0038) · [0038](decisions/0038-paid-full-body-skins.md) |
 | Painel administrativo (`apps/dash`, `dash.*`) | Publicado em 2026-11-12, contas desligadas (IMPL-0015): análise de ONGs, terrenos, auditoria, contas, sistema; doações, indicadores e documentos só como avisos | [architecture](reference/architecture.md#11-painel-administrativo-appsdashsrc) |
 | Missões e XP | Parcial (local; no servidor só com conta); `quests-v1` e `quests-v2` atrás de flags, conteúdo PROPOSTA (PEN-025); a saga v2 tem 484 entradas/11.400 XP e lacunas de marcos e props de estado | [quests](reference/quests.md) · [quests-v2](reference/quests-v2.md) · [domain-model](explanation/domain-model.md) |
 | Doações | Não implementado (bloqueado, IMPL-0002) | [0002](decisions/0002-donations-disabled-until-partner-contract.md) |

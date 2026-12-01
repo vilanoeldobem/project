@@ -17,6 +17,7 @@ import type { NgoApplication } from "@vila/shared/accounts/validate";
 import type { Progress } from "@vila/shared/game/progress";
 
 import { nextEvent, reserveLocalGuest, useVila } from "../game/store";
+import { useSkins } from "../game/skins";
 import { discardUnsentDrafts, resumeDraft } from "./pix-draft";
 import { SERVICES } from "./services";
 
@@ -75,6 +76,8 @@ export const api = {
       withdrawal?: boolean;
       moderation?: Partial<ModerationConfig>;
       donations?: boolean;
+      skins?: boolean;
+      skinPurchases?: boolean;
       localAccountActions?: boolean;
       stagingAccountActions?: boolean;
     }>("GET", "/config", undefined, {}, accountActionFlag() ? AbortSignal.timeout(5000) : undefined),
@@ -137,6 +140,9 @@ interface AccountState {
   presenceModeration: boolean;
   /** Donations turned on by the API (`/config`, IMPL-0023, PROPOSTA); the donation panels stay disabled when false. */
   donations: boolean;
+  /** Full-body skin catalogue and paid checkout (`/config`, IMPL-0038). */
+  skins: boolean;
+  skinPurchases: boolean;
   user: Me | null;
   ready: boolean;
   configReady: boolean;
@@ -153,6 +159,8 @@ export const useAccount = create<AccountState>((set) => ({
   withdrawal: false,
   presenceModeration: false,
   donations: false,
+  skins: false,
+  skinPurchases: false,
   user: null,
   ready: false,
   configReady: false,
@@ -345,9 +353,13 @@ function followProgress() {
 
 export async function signedIn(user: Me) {
   useAccount.getState().setUser(user);
-  if (user.blocked) return stopSync();
+  if (user.blocked) {
+    if (useAccount.getState().skins) await useSkins.getState().refreshEntitlements(null);
+    return stopSync();
+  }
   followProgress();
   await syncProgress(user.id);
+  if (useAccount.getState().skins) await useSkins.getState().refreshEntitlements(user.id);
 }
 
 /**
@@ -371,6 +383,7 @@ function signedOutHere() {
   stillSignedIn = null;
   useAccount.setState({ user: null, sync: "saved", localImportCount: 0 });
   useVila.getState().restoreGuest();
+  if (useAccount.getState().skins) void useSkins.getState().refreshEntitlements(null);
 }
 
 export async function signOut() {
@@ -506,7 +519,7 @@ async function readStartup() {
       throw new ApiError(503, "unknown");
     }
     configRead = true;
-    const { accounts, files, withdrawal, moderation, donations } = config;
+    const { accounts, files, withdrawal, moderation, donations, skins, skinPurchases } = config;
     const requireAccount = actionFlag && config[actionFlag] === true && (actionFlag !== "stagingAccountActions" || accounts === true);
     if (useAccount.getState().actionConfigUnavailable) {
       const vila = useVila.getState();
@@ -527,7 +540,11 @@ async function readStartup() {
       presenceModeration: accounts && moderation?.presence === true,
       // Public donation information remains available independently of authenticated Pix issuance.
       donations: donations === true,
+      // The catalogue is public; the paid checkout is mounted only when accounts are also on.
+      skins: skins === true,
+      skinPurchases: skins === true && skinPurchases === true,
     });
+    if (skins) void useSkins.getState().load().then(() => useSkins.getState().refreshEntitlements(useAccount.getState().user?.id ?? null));
     if ((!accounts || !donations) && discardUnsentDrafts()) {
       useVila.getState().notify("A emissão de Pix está indisponível. Você pode continuar explorando a Vila.");
     }

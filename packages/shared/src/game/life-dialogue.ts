@@ -6,8 +6,9 @@
  * Rules of the copy (`life.test.ts` checks them over every line that can be produced):
  *
  * - two or three short lines, then the dialogue closes: no tree, no sequence, nothing to come back for;
- * - nothing is sold in the village: a shopkeeper or the lumberjack says what the place is about and that it is
- *   closed ("Nada é vendido na Vila." is the established line), never a price, a currency or an offer;
+ * - nothing is sold in the shops: a shopkeeper or the lumberjack says what the place is about and that it is
+ *   closed ("Nada é vendido aqui." is the established line), never a price, a currency or an offer. Full-body
+ *   skins are sold in the appearance sheet, never through a character (IMPL-0038);
  * - nothing announces what was not decided: a place "is closed", it never "has not opened yet", and nobody says
  *   what a place, a thing or the village "will" be or do. Characters talk about what they do today;
  * - no pressure to stay, return, donate or spend; "Doar é sempre uma escolha." when the donation is mentioned;
@@ -49,7 +50,7 @@ export const LIFE_NAMES: Partial<Record<LifeKind, { name: string; role: string; 
   visitor: { name: "Visitante", role: "Veio passear na Vila", action: "Conversar com visitante" },
 };
 
-export const NOTHING_SOLD = "Nada é vendido na Vila.";
+export const NOTHING_SOLD = "Nada é vendido aqui.";
 /** A place that does nothing today "is closed" (the shop's own panel says "Esta loja está fechada."): never "not yet". */
 export const SHOP_CLOSED = "A loja está fechada.";
 export const YARD_CLOSED = "O pátio da lenha está fechado.";

@@ -27,16 +27,19 @@ before changing product behaviour. Deadline: 30/11/2026 (DEC-043).
 | API routes | `apps/api/src/api.ts` (router) and one module per area beside it | `/health` is light, `/ready` reads D1 and R2 |
 | Realtime presence | `apps/server/src/` (`handler.ts`, `room-do.ts`, `room.ts`) | memory only; `/ready` pings room 0 |
 | Backoffice | `apps/dash/src/` | admin UI lives only here |
-| Migrations | `migrations/NNNN_name.sql` | production is on v15 (0015) |
+| Migrations | `migrations/NNNN_name.sql` | production is on v15 (0015); 0016 and 0017 are in code and not applied remotely |
 | Product docs | `docs/reference/` (behaviour), `docs/decisions/` (ADRs, open questions) | code wins; fix the doc in the same change |
 
-### Feature flags (API `wrangler.jsonc`; the remaining ones are `"false"` in production and staging)
+### Feature flags (API `wrangler.jsonc`)
 
-`ACCOUNTS_ENABLED`, `NGO_FILES_ENABLED`, `NGO_PHOTOS_ENABLED`,
+Off in production and staging: `ACCOUNTS_ENABLED`, `NGO_FILES_ENABLED`, `NGO_PHOTOS_ENABLED`,
 `NGO_WITHDRAWAL_ENABLED`, `ACCOUNT_BLOCK_ENABLED`, `PRESENCE_MODERATION_ENABLED` (also on the realtime server),
-`RESIDENTIAL_PLOTS_ENABLED`, `DONATIONS_ENABLED`, `NGO_LEVELS_ENABLED`. `GET /config` reports what the apps may show.
-Quests have no flag: the v1 epilogue and the v2 books are always on (IMPL-0037). Local
-`pnpm --filter @vila/api dev` turns most of them on. Never flip one remotely without explicit approval.
+`RESIDENTIAL_PLOTS_ENABLED`, `DONATIONS_ENABLED`, `NGO_LEVELS_ENABLED`. On in production and staging:
+`SKINS_ENABLED` and `SKIN_PURCHASES_ENABLED` (IMPL-0038), which need migration 0017; the game only mounts the
+full-skin shelf and checkout while `ACCOUNTS_ENABLED` is also on, and `/me/*`/`/admin/*` answer `accounts_disabled`
+while it is off. `GET /config` reports what the apps may show. Quests have no flag: the v1 epilogue and the v2 books
+are always on (IMPL-0037). Local `pnpm --filter @vila/api dev` turns most of them on. Never flip one remotely without
+explicit approval.
 
 ## Build, test, lint (all must pass before claiming done)
 
@@ -84,7 +87,13 @@ node apps/site/scripts/verify.mjs http://localhost:4173
   ([IMPL-0023](docs/decisions/0023-donations-abacatepay.md), hardened in IMPL-0028) is dark code behind
   `DONATIONS_ENABLED` ("false" in production and staging) until a partner contract and the provider are confirmed
   (PEN-004, PEN-006); with the flag off, donation buttons stay disabled with an honest note (IMPL-0002). The local
-  `/donations/:id/simulate` route never exists in production. Cosmetics are never sold (PEN-022, OQ-21).
+  `/donations/:id/simulate` route never exists in production. Cosmetic **layers** are never sold (PEN-022, OQ-21).
+  Full-body skins are sold via AbacatePay Pix under IMPL-0038 (`SKINS_ENABLED`/`SKIN_PURCHASES_ENABLED`), with a real
+  provider confirmation and server-side entitlement; no fake payment, no simulated completion in production. The
+  shelf and checkout also require `ACCOUNTS_ENABLED`, so they do not appear while accounts are off; the sandbox
+  route `/me/skins/purchases/:id/simulate` only exists outside production and never marks a skin paid there. Skin
+  revenue goes to the app's commercial account, is not split with NGOs, is not a donation indicator, and grants no
+  XP, mission or gameplay advantage.
 - Global donation goes to **one** partner institution; never say it is split among the Vila's NGOs
   (DEC-010..013). Per-NGO donation goes to that NGO only. Playing is never a donation (DEC-029).
 - **No invented numbers.** A public indicator without a verifiable source returns `null` and is
@@ -98,7 +107,8 @@ node apps/site/scripts/verify.mjs http://localhost:4173
   manifest (`quests-v2/manifest.ts`, 484 ids) and are progress event ids stored in D1: never rename one. A book edits
   only its own module, content folder, props, cosmetics and tests; shared changes go through the integration slice.
   Dialogue follows the same copy rules as village life (fixed pt-BR text, no AI, no pressure to stay, return,
-  donate or spend). Paid cosmetics in a book stay `unlock.kind: "paid"`: never unlocked, worn or sent on the wire.
+  donate or spend). Paid cosmetic layers in a book stay `unlock.kind: "paid"`: never unlocked, worn or sent on the
+  wire. Full-body skins are a separate catalogue and wire message (IMPL-0038), not a book cosmetic.
 - Only an authorised admin publishes/removes NGOs or applies sanctions (DEC-037); every admin
   mutation writes `audit_events`.
 - Accounts (IMPL-0011) stay behind `ACCOUNTS_ENABLED` ("false" in production) until the owner records the LGPD /
@@ -131,9 +141,11 @@ node apps/site/scripts/verify.mjs http://localhost:4173
   off**: `RESIDENTIAL_PLOTS_ENABLED` is "false" in production and staging, no recorded product decision lets a
   player hold land, and what a tier should require is the product owner's to answer (OQ-17). Never flip the flag
   without explicit approval. A tier asks a *requirement* (a level reached by playing, `VILLAGE_PLAN`), never a
-  price: no R$ value, no in-game currency, no "comprar" button (DEC-042, IMPL-0002). Shops say what they will
-  offer and that they are not open; billboards show only the village's own notices from the repository, never
-  third-party content or a brand, and are not for rent (PEN-008, OQ-18). No vehicles: everything is on foot.
+  price: no R$ value, no in-game currency, no "comprar" button (DEC-042, IMPL-0002). Shops stay closed and their
+  keepers say what the place is and that nothing is sold there ("Nada é vendido aqui."), never an offer or a price;
+  full-body skins are sold only in the appearance sheet (IMPL-0038), never by a shopkeeper. Billboards show only the
+  village's own notices from the repository, never third-party content or a brand, and are not for rent (PEN-008,
+  OQ-18). No vehicles: everything is on foot.
 - Village rings ([IMPL-0031](docs/decisions/0031-village-rings-zoning-civic-buildings-and-boards.md)) are
   **PROPOSTA**: four rings zoned by half row, about four parcels in five for NGOs (97 lots, 23 houses), requested by
   the technical owner; the final plan and how many rings open at launch are the product owner's (OQ-19, DEC-035).
@@ -168,7 +180,7 @@ node apps/site/scripts/verify.mjs http://localhost:4173
   model or other AI service** drives a character or writes a line: behaviour is a schedule
   (`packages/shared/src/game/life.ts`) and dialogue is fixed pt-BR text chosen by context (`life-dialogue.ts`), two
   or three lines and one "Continuar". No chat, no free text, no names of people. A shopkeeper or the lumberjack
-  says what a place is about and that it is closed ("A loja está fechada.", "Nada é vendido na Vila."), never an
+  says what a place is about and that it is closed ("A loja está fechada.", "Nada é vendido aqui."), never an
   offer, a price or a date, and never "ainda não abriu" or what a place "will" be: "not yet" announces an opening
   nobody decided, so characters talk about what they do today. No line pressures anyone to stay, return, donate
   or spend, or asks anything personal (the copy tests in `life-dialogue.test.ts` reject all of it).
@@ -199,11 +211,14 @@ node apps/site/scripts/verify.mjs http://localhost:4173
 - `GET /health` (API and realtime server) only says the Worker answers; `GET /ready` does a real read (D1
   `SELECT 1`, an R2 `head` of a key that never exists, a ping to presence room 0) and answers 503 when one fails.
   Keep both read-only and never put an error message, key or file name in the answer.
-- D1 is the only persistent server-side database; the private R2 bucket `FILES` holds only the bytes of NGO
+- D1 is the only persistent server-side database; the private R2 bucket `FILES` holds the bytes of NGO
   application files (IMPL-0017, PROPOSTA, behind `NGO_FILES_ENABLED`): every read goes through the API, the bucket
-  never gets a public URL, no file name is stored, and `ngo_files` in D1 decides who may read what. Proposed
+  never gets a public URL, NGO file names are not stored, and `ngo_files` in D1 decides who may read what. Proposed
   exception (IMPL-0018, PROPOSTA, behind `NGO_PHOTOS_ENABLED`, off in production): with that flag on, the same bucket
-  also holds the bytes of gallery photos under the same rules, and `ngo_photos` in D1 decides who may read them. The `VillageRoom` Durable Object (IMPL-0008) holds ephemeral
+  also holds the bytes of gallery photos under the same rules, and `ngo_photos` in D1 decides who may read them. The
+  same bucket also holds the normalized JSON of full-body skins under `skins/<id>/<hash>.json` (IMPL-0038, behind
+  `SKINS_ENABLED`): only the API serves it, D1 stores `asset_key`/`asset_hash`, the public catalogue never exposes
+  the key, and the response is immutable only when `v` matches the hash. The `VillageRoom` Durable Object (IMPL-0008) holds ephemeral
   presence in memory only: never write to its storage, never put names, free text or personal data in it. Migrations in `migrations/NNNN_name.sql` are immutable once
   applied remotely: add a new file; never edit or renumber.
 - The layout (rings, lots, shops, plots, streets, world radius) is derived from `VILLAGE_PLAN`

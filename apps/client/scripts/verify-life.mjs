@@ -192,8 +192,8 @@ const when = (id, point, from, within = 0.6) =>
     [id, point, from, within]
   );
 const TALKS = [
-  { id: "lumberjack", at: [3.5, -93.6], from: "08:00", action: "Conversar com o lenhador", title: "Lenhador", lines: ["Eu corto e empilho lenha aqui, na beira da floresta.", "O pátio da lenha está fechado.", "Nada é vendido na Vila."] },
-  { id: "shopkeeper-2", at: [7.2, 25.8], from: "10:00", action: "Conversar com lojista", title: "Lojista", lines: ["Este lugar se chama Oficina de Brinquedos. O tema é brinquedos e lembranças.", "A loja está fechada.", "Nada é vendido na Vila."] },
+  { id: "lumberjack", at: [3.5, -93.6], from: "08:00", action: "Conversar com o lenhador", title: "Lenhador", lines: ["Eu corto e empilho lenha aqui, na beira da floresta.", "O pátio da lenha está fechado.", "Nada é vendido aqui."] },
+  { id: "shopkeeper-2", at: [7.2, 25.8], from: "10:00", action: "Conversar com lojista", title: "Lojista", lines: ["Este lugar se chama Oficina de Brinquedos. O tema é brinquedos e lembranças.", "A loja está fechada.", "Nada é vendido aqui."] },
   { id: "santa", at: [-0.3, 16.4], from: "11:00", action: "Conversar com Papai Noel", title: "Papai Noel", lines: ["Ho, ho, ho! Que alegria ver você na Vila.", "Estou cuidando do trenó e das renas.", "Cada casa em volta da praça é de uma ONG. Conheça no seu tempo."] },
   { id: "villager-5", at: [-6.51, 7.64], from: "14:00", action: "Conversar com morador", title: "Morador da Vila", lines: ["Boa tarde! Está caindo uma neve fininha, boa para passear.", "Paramos aqui no banco para pôr a conversa em dia.", null], click: true },
 ];
@@ -243,7 +243,7 @@ for (const talk of TALKS) {
   talk.lines.forEach((expected, i) => expected === null || check(lines[i] === expected, `${talk.id}: line ${i + 1} is "${lines[i]}", expected "${expected}"`));
   check(lines.length >= 2 && lines.length <= 3, `${talk.id}: ${lines.length} lines`);
   // The rule verify.mjs holds the village's panels to, and the one about what was not decided: nothing is
-  // promised, announced or sold ("Nada é vendido na Vila." is the line that says so).
+  // promised, announced or sold ("Nada é vendido aqui." is the line that says so).
   const said = ((await dialog.textContent().catch(() => "")) ?? "").replace(/\s+/g, " ");
   check(!PROMISE.test(said) && !FUTURE.test(said), `${talk.id}: the dialogue promises or announces something: "${said}"`);
   check((await page.evaluate(() => window.__vila.extra.target())) === null, `${talk.id}: a walk is waiting behind the dialogue`);

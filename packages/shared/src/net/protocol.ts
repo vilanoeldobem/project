@@ -38,6 +38,7 @@
  * removed visitor's client shows an honest message and waits before reconnecting, nothing more.
  */
 import { DEFAULT_LOOK, isPaid, type Look, type Slot, SLOTS } from "../game/cosmetics";
+import { FULL_SKIN_HASH, FULL_SKIN_SLUG, type FullSkinRef } from "../game/full-skins";
 import { COSMETICS_V2 } from "../game/cosmetics-v2";
 import { MOTION } from "../game/motion";
 import { WORLD_RADIUS } from "../game/world";
@@ -75,14 +76,23 @@ export interface Pose {
 export type PoseEntry = [number, number, number, number, number, number];
 
 export type ServerMessage =
-  | { t: "w"; id: number; room: number }
+  | { t: "w"; id: number; room: number; caps?: readonly string[] }
   | { t: "s"; tick: number; poses: PoseEntry[] }
   | { t: "k"; id: number; look: Look }
+  | { t: "f"; id: number; skin: FullSkinRef | null }
   | { t: "l"; id: number }
   /** Answer to ["m", target, ticket]: `ok` only when the room closed `target` with `CLOSE_REMOVED`. */
   | { t: "m"; target: number; ok: boolean };
 
-export type ClientMessage = { t: "p"; pose: Pose } | { t: "k"; look: Look } | { t: "a" } | { t: "m"; target: number; ticket: string };
+export type ClientMessage =
+  | { t: "p"; pose: Pose }
+  | { t: "k"; look: Look }
+  | { t: "f"; skin: FullSkinRef | null }
+  | { t: "a" }
+  | { t: "m"; target: number; ticket: string };
+
+/** Welcome capability: the room understands ["f", …] full-skin messages (IMPL-0038). */
+export const SKIN_CAP = "skins";
 
 const q = (n: number) => Math.round(n * 100) / 100;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -145,6 +155,15 @@ export function parseLook(raw: unknown): Look | null {
 
 export const encodeLook = (l: Look) => JSON.stringify(["k", lookCode(l)]);
 
+/** One immutable skin reference; null clears the full-body skin. */
+export const encodeFullSkin = (skin: FullSkinRef | null): string =>
+  JSON.stringify(skin ? ["f", skin.slug, skin.hash] : ["f", null]);
+
+const validSkin = (slug: unknown, hash: unknown): FullSkinRef | null =>
+  typeof slug === "string" && typeof hash === "string" && FULL_SKIN_SLUG.test(slug) && FULL_SKIN_HASH.test(hash)
+    ? { slug, hash }
+    : null;
+
 const TICKET = new RegExp(`^[A-Za-z0-9_-]{${MODERATION_TICKET_LENGTH}}$`);
 /** The only accepted spelling of a removal request: what `encodeRemove` writes (no spaces, plain digits). */
 const REMOVE = new RegExp(`^\\["m",([1-9][0-9]{0,15}),"([A-Za-z0-9_-]{${MODERATION_TICKET_LENGTH}})"\\]$`);
@@ -188,13 +207,24 @@ export function decodeClient(raw: string): ClientMessage | null {
       return null;
     }
   }
+  if (raw.startsWith('["f"')) {
+    try {
+      const m = JSON.parse(raw) as unknown[];
+      if (m.length === 2 && m[1] === null) return { t: "f", skin: null };
+      const skin = m.length === 3 ? validSkin(m[1], m[2]) : null;
+      return skin ? { t: "f", skin } : null;
+    } catch {
+      return null;
+    }
+  }
   const pose = decodePose(raw);
   return pose ? { t: "p", pose } : null;
 }
 
 export function encodeServer(m: ServerMessage): string {
   if (m.t === "k") return JSON.stringify(["k", m.id, lookCode(m.look)]);
-  if (m.t === "w") return JSON.stringify(["w", m.id, m.room]);
+  if (m.t === "w") return JSON.stringify(["w", m.id, m.room, ...(m.caps?.length ? [m.caps] : [])]);
+  if (m.t === "f") return JSON.stringify(m.skin ? ["f", m.id, m.skin.slug, m.skin.hash] : ["f", m.id, null]);
   if (m.t === "l") return JSON.stringify(["l", m.id]);
   if (m.t === "m") return JSON.stringify(["m", m.target, m.ok ? 1 : 0]);
   return JSON.stringify(["s", m.tick, m.poses.map((p) => [p[0], q(p[1]), q(p[2]), q(p[3]), q(p[4]), Math.round(p[5])])]);
@@ -209,7 +239,15 @@ export function decodeServer(raw: string): ServerMessage | null {
   }
   if (!Array.isArray(m)) return null;
   const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
-  if (m[0] === "w" && num(m[1]) && num(m[2])) return { t: "w", id: m[1], room: m[2] };
+  if (m[0] === "w" && num(m[1]) && num(m[2])) {
+    const caps = Array.isArray(m[3]) ? (m[3] as unknown[]).filter((c): c is string => c === SKIN_CAP) : undefined;
+    return { t: "w", id: m[1], room: m[2], ...(caps?.length ? { caps } : {}) };
+  }
+  if (m[0] === "f" && num(m[1])) {
+    if (m.length === 3 && m[2] === null) return { t: "f", id: m[1], skin: null };
+    const skin = m.length === 4 ? validSkin(m[2], m[3]) : null;
+    return skin ? { t: "f", id: m[1], skin } : null;
+  }
   if (m[0] === "l" && num(m[1])) return { t: "l", id: m[1] };
   if (m[0] === "m") return m.length === 3 && isConnectionId(m[1]) && (m[2] === 0 || m[2] === 1) ? { t: "m", target: m[1], ok: m[2] === 1 } : null;
   if (m[0] === "k" && num(m[1])) {

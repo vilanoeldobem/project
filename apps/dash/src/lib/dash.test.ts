@@ -202,9 +202,9 @@ describe("API client", () => {
   });
 
   it("types the feature flags and keeps the ones it does not know", async () => {
-    const { fetcher } = fakeFetch({ "GET /config": [200, { accounts: true, quests: false, files: true, withdrawal: false, moderation: { presence: false, block: true }, later: "beta" }] });
+    const { fetcher } = fakeFetch({ "GET /config": [200, { accounts: true, quests: false, files: true, withdrawal: false, skins: true, skinPurchases: false, moderation: { presence: false, block: true }, later: "beta" }] });
     const config = await createApi(BASE, fetcher).config();
-    expect([config.accounts, config.files, config.withdrawal, config.later]).toEqual([true, true, false, "beta"]);
+    expect([config.accounts, config.files, config.withdrawal, config.skins, config.skinPurchases, config.later]).toEqual([true, true, false, true, false, "beta"]);
     expect([config.moderation?.presence, config.moderation?.block]).toEqual([false, true]);
   });
 
@@ -1058,5 +1058,104 @@ describe("what the screens print", () => {
   it("takes every colour from the product palette", () => {
     const palette = new Set<string>(Object.values(PALETTE));
     for (const [name, value] of Object.entries(THEME)) expect([name, palette.has(value)]).toEqual([name, true]);
+  });
+});
+
+describe("skins admin API (IMPL-0038)", () => {
+  const SKIN: import("./api").AdminSkin = {
+    id: "00000000-0000-4000-8000-000000000101",
+    slug: "full_royal_elf",
+    name: "Elfo Real da Oficina",
+    description: "Túnica verde, detalhes dourados e um gorro com sino.",
+    priceCents: 2990,
+    isPaid: true,
+    isActive: true,
+    tier: "mythic",
+    vfxPreset: "sparks",
+    assetHash: null,
+    builtin: true,
+    purchases: 3,
+    entitlements: 2,
+  };
+  const PURCHASE: import("./api").AdminSkinPurchase = {
+    id: "00000000-0000-4000-8000-000000000901",
+    nickname: "ana_lima",
+    skinSlug: "full_royal_elf",
+    skinName: "Elfo Real da Oficina",
+    amountCents: 2990,
+    status: "paid",
+    createdAt: "2026-11-30T12:00:00.000Z",
+    paidAt: "2026-11-30T12:01:00.000Z",
+  };
+  const definition = { version: 1, type: "full_character", slug: SKIN.slug, name: SKIN.name } as const;
+
+  it("lists the catalogue, previews one row and reads the latest purchases", async () => {
+    const { fetcher, sent } = fakeFetch({
+      "GET /admin/skins": [200, { skins: [SKIN] }],
+      [`GET /admin/skins/${SKIN.id}/preview`]: [200, { skin: SKIN, definition }],
+      "GET /admin/skins/purchases": [200, { purchases: [PURCHASE] }],
+    });
+    const api = createApi(BASE, fetcher);
+    expect(await api.adminSkins()).toEqual({ skins: [SKIN] });
+    expect(await api.adminSkinPreview(SKIN.id)).toEqual({ skin: SKIN, definition });
+    expect(await api.adminSkinPurchases()).toEqual({ purchases: [PURCHASE] });
+    expect(sent.map((s) => `${s.init.method} ${s.url.slice(BASE.length)}`)).toEqual([
+      "GET /admin/skins",
+      `GET /admin/skins/${SKIN.id}/preview`,
+      "GET /admin/skins/purchases",
+    ]);
+  });
+
+  it("uploads the multipart form with the cookie and without writing Content-Type", async () => {
+    const { fetcher, sent } = fakeFetch({ "POST /admin/skins": [201, { skin: { ...SKIN, isActive: false }, definition }] });
+    const form = new FormData();
+    form.append("slug", SKIN.slug);
+    form.append("file", new File(['{"version":1}'], "skin.json", { type: "application/json" }));
+    const created = await createApi(BASE, fetcher).createSkin(form);
+    expect(created.skin.isActive).toBe(false);
+    expect(sent).toHaveLength(1);
+    expect([sent[0].init.method, sent[0].url, sent[0].init.credentials]).toEqual(["POST", `${BASE}/admin/skins`, "include"]);
+    expect(sent[0].init.headers).toEqual({ Accept: "application/json" });
+    expect(sent[0].init.body).toBe(form);
+    // No Content-Type: the browser has to add the boundary itself.
+    expect(Object.keys(sent[0].init.headers as Record<string, string>)).not.toContain("Content-Type");
+  });
+
+  it("PATCHes only metadata and deletes a custom row", async () => {
+    const { fetcher, sent } = fakeFetch({
+      [`PATCH /admin/skins/${SKIN.id}`]: [200, { skin: { ...SKIN, isActive: false } }],
+      [`DELETE /admin/skins/${SKIN.id}`]: [204, null],
+    });
+    const api = createApi(BASE, fetcher);
+    const body = { name: SKIN.name, description: SKIN.description, priceCents: 2990, isPaid: true, isActive: false, vfxPreset: "snow" as const };
+    expect((await api.updateSkin(SKIN.id, body)).skin.isActive).toBe(false);
+    expect(await api.deleteSkin(SKIN.id)).toBeNull();
+    expect(sent.map((s) => [s.init.method, s.url.slice(BASE.length), s.init.credentials])).toEqual([
+      ["PATCH", `/admin/skins/${SKIN.id}`, "include"],
+      ["DELETE", `/admin/skins/${SKIN.id}`, "include"],
+    ]);
+    expect(JSON.parse(String(sent[0].init.body))).toEqual(body);
+  });
+
+  it("turns an upload refusal into ApiError with the API fields and tells the listener", async () => {
+    const seen: string[] = [];
+    const { fetcher } = fakeFetch({ "POST /admin/skins": [413, { error: "skin_file_too_large", fields: { file: "O arquivo passa de 2 MiB." } }] });
+    const form = new FormData();
+    const api = createApi(BASE, fetcher, (e) => seen.push(e.code));
+    await expect(api.createSkin(form)).rejects.toMatchObject({ status: 413, code: "skin_file_too_large", fields: { file: "O arquivo passa de 2 MiB." } });
+    expect(seen).toEqual(["skin_file_too_large"]);
+    // No answer at all is a network failure, not an API refusal.
+    await expect(createApi(BASE, fakeFetch({}).fetcher).createSkin(form)).rejects.toMatchObject({ status: 0, code: "network" });
+  });
+
+  it("never puts a malformed id into a skin request path", async () => {
+    const { fetcher, sent } = fakeFetch({});
+    const api = createApi(BASE, fetcher);
+    for (const bad of ["", "abc", "../skins", `${SKIN.id}/preview`, "AAAAAAAA-0000-4000-8000-000000000101"]) {
+      await expect(api.adminSkinPreview(bad)).rejects.toMatchObject({ status: 404, code: "not_found" });
+      await expect(api.updateSkin(bad, { isActive: true })).rejects.toMatchObject({ status: 404, code: "not_found" });
+      await expect(api.deleteSkin(bad)).rejects.toMatchObject({ status: 404, code: "not_found" });
+    }
+    expect(sent).toHaveLength(0);
   });
 });

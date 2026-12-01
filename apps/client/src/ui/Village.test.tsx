@@ -112,7 +112,7 @@ describe("shop panel (P08 provador)", () => {
     expect(read).toContain("O provador é grátis");
     // "Ainda não abriu" would announce an opening: whether a shop ever opens is not decided.
     expect(read).not.toMatch(/ainda não abri|não abriu|vai abrir|abre em/i);
-    expect(read).toContain("Nada é vendido na Vila.");
+    expect(read).toContain("Nada é vendido nesta loja.");
     expect(html).toContain(`data-shop-id="${id}"`);
     expect(html).toContain('data-board="P08"');
     // Paid previews are hidden until PEN-022 (SHOW_PAID_PREVIEWS): only free cards in the first category.
@@ -188,7 +188,7 @@ describe("civic buildings, parks and squares (IMPL-0031)", () => {
     expect(read).toContain(name);
     expect(read).toContain(about);
     expect(read).toMatch(/Onde fica Rua \d/);
-    expect(read).toContain(site.use === "civic" ? "Este prédio é cenário da Vila: não há atendimento e nada é vendido aqui." : "Nada é vendido na Vila.");
+    expect(read).toContain(site.use === "civic" ? "Este prédio é cenário da Vila: não há atendimento e nada é vendido aqui." : "Nada é vendido aqui.");
     expect(html).toContain(`data-site-id="${id}"`);
     expect(html).toContain('role="dialog"');
     // Nothing that is not decided, no price, no raw id, nothing to press.

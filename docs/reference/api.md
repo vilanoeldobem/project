@@ -1,11 +1,11 @@
 # API HTTP e servidor de tempo real
 
-> **Status:** Implementado (0.4.0; contas desligadas em produção por `ACCOUNTS_ENABLED`) · **Versão do software:** 0.4.0 ·
-> **Schema D1:** v15 · **Atualizado em:** 2026-11-19
-> **Fonte de verdade:** `apps/api/src/{api,auth,mail,session,progress,ngo,files,ngo-photos,media-storage,public-ngo,admin,backoffice,account-moderation,presence-moderation,donations,abacatepay,http}.ts`, `apps/api/src/api.test.ts`,
-> `apps/api/src/accounts.test.ts`, `apps/api/src/files.test.ts`, `apps/api/src/{account-moderation,presence-moderation,logo-removal}.test.ts`,
-> `packages/shared/src/accounts/{validate,files,contract,moderation,errors}.ts`, `apps/server/src/handler.ts`,
-> `apps/server/src/room.ts`, `apps/server/src/room-do.ts`, `apps/server/src/env.ts`,
+> **Status:** Implementado (0.9.0; contas desligadas em produção por `ACCOUNTS_ENABLED`) · **Versão do software:** 0.9.0 ·
+> **Schema D1 no código:** v17 (produção em v15; migrations 0016/0017 pendentes no remoto) · **Atualizado em:** 2026-11-30
+> **Fonte de verdade:** `apps/api/src/{api,auth,mail,session,progress,ngo,files,ngo-photos,media-storage,public-ngo,admin,backoffice,account-moderation,presence-moderation,donations,abacatepay,skins,skin-purchases,pix-status,http}.ts`, `apps/api/src/api.test.ts`,
+> `apps/api/src/accounts.test.ts`, `apps/api/src/files.test.ts`, `apps/api/src/{account-moderation,presence-moderation,logo-removal,skins,skin-purchases}.test.ts`,
+> `packages/shared/src/accounts/{validate,files,contract,moderation,errors}.ts`, `packages/shared/src/game/{full-skins,vox}.ts`,
+> `apps/server/src/handler.ts`, `apps/server/src/room.ts`, `apps/server/src/room-do.ts`, `apps/server/src/env.ts`,
 > `packages/shared/src/net/protocol.ts`
 
 Dois Workers ([IMPL-0009](../decisions/0009-split-client-api-server-shared.md)):
@@ -23,9 +23,11 @@ pt-BR. Todas as respostas são JSON UTF-8.
 
 Rotas públicas (somente leitura): só `GET`/`HEAD`/`OPTIONS`; outros métodos → `405` com `Allow: GET, HEAD, OPTIONS`.
 Rotas de conta (`/auth/*`, `/me`, `/progress*`, `/ngo/*`, `/admin/*`,
-[IMPL-0011](../decisions/0011-accounts-magic-link-ngo-review.md)) aceitam também `POST` e `DELETE` e só existem com a
-bandeira `ACCOUNTS_ENABLED` ligada ([§ Contas](#contas-impl-0011)). Uma rota não é para navegadores:
-`POST /moderation/consume`, chamada pelo servidor de tempo real
+[IMPL-0011](../decisions/0011-accounts-magic-link-ngo-review.md)) aceitam também `POST` e `DELETE` (e `PATCH` nas
+rotas administrativas de skin) e só existem com a bandeira `ACCOUNTS_ENABLED` ligada ([§ Contas](#contas-impl-0011)).
+Com `SKINS_ENABLED`, o catálogo público
+`GET /skins` e o asset `GET /skins/:slug/asset` são rotas públicas de leitura (IMPL-0038). Uma rota não é para
+navegadores: `POST /moderation/consume`, chamada pelo servidor de tempo real
 ([§ Remover um visitante de uma sala](#remover-um-visitante-de-uma-sala-impl-0021-proposta)).
 
 A migration 0007 é pré-requisito das rotas conciliadas. Nas rotas de conta, uma operação que encontre ausência
@@ -53,7 +55,7 @@ dados públicos sem cookie. Em desenvolvimento local as duas listas vêm do scri
 
 | Requisição | Resposta |
 |---|---|
-| `Origin` na lista | `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Credentials: true` (só para origens de `ACCOUNT_ORIGINS`), `Access-Control-Allow-Methods: GET, HEAD, POST, DELETE, OPTIONS`, `Access-Control-Allow-Headers: Content-Type, X-Vila-Account, X-Vila-Caption`, `Access-Control-Max-Age: 86400`, `Vary: Origin` |
+| `Origin` na lista | `Access-Control-Allow-Origin: <origin>`, `Access-Control-Allow-Credentials: true` (só para origens de `ACCOUNT_ORIGINS`), `Access-Control-Allow-Methods: GET, HEAD, POST, PATCH, DELETE, OPTIONS`, `Access-Control-Allow-Headers: Content-Type, X-Vila-Account, X-Vila-Caption`, `Access-Control-Max-Age: 86400`, `Vary: Origin` |
 | `Origin` ausente ou fora da lista | só `Vary: Origin` (o navegador bloqueia a leitura; `curl` e servidores continuam lendo as rotas públicas) |
 | `OPTIONS` (preflight) | `204` sem corpo, com os cabeçalhos acima quando a origem é permitida |
 | qualquer método em `/moderation/consume` | **nenhum** cabeçalho CORS (nem `Vary`), seja qual for a `Origin`: o preflight de uma página falha e ela não lê a resposta |
@@ -104,7 +106,7 @@ Em desenvolvimento e teste, o ensaio existente usa `LOCAL_ACCOUNT_ACTIONS=true` 
 
 ```json
 { "accounts": false, "files": false, "withdrawal": false, "moderation": { "presence": false, "block": false },
-  "residentialPlots": false, "donations": false, "ngoLevels": false }
+  "residentialPlots": false, "donations": false, "skins": true, "skinPurchases": true, "ngoLevels": false }
 ```
 
 `accounts` é `true` só quando `ACCOUNTS_ENABLED = "true"`. Com `false`, o jogo esconde toda a interface de conta
@@ -153,6 +155,20 @@ e a conciliação de pagamentos continuam disponíveis sem conta. A emissão de 
 ([IMPL-0023](../decisions/0023-donations-abacatepay.md), PEN-004/PEN-006/PEN-026): ligada no script local `dev`,
 desligada em produção e staging. As rotas de doação dependem da migration 0011; num banco atrás do código elas
 respondem `503 schema_outdated`.
+
+`skins` é `true` só com `SKINS_ENABLED = "true"`; não depende de `accounts`. Com `false`, o catálogo `/skins`, o
+asset e — quando as contas estão ligadas — `/me/skins` e `/admin/skins` respondem `404 skins_disabled`; com as
+contas desligadas, essas duas rotas respondem antes `accounts_disabled`.
+`skinPurchases` é `true` só com `SKINS_ENABLED = "true"` **e** `SKIN_PURCHASES_ENABLED = "true"`;
+não desconta as contas. O jogo só monta a prateleira de skins completas e o checkout quando `accounts`, `skins` e
+`skinPurchases` estão ligados ([IMPL-0038](../decisions/0038-paid-full-body-skins.md)).
+
+No `wrangler.jsonc`, `SKINS_ENABLED` e `SKIN_PURCHASES_ENABLED` estão `"true"` em produção e staging, enquanto
+`ACCOUNTS_ENABLED` está `"false"`: o catálogo público existe, mas o jogo não mostra a prateleira, as rotas `/me/*`
+e `/admin/*` respondem `404 accounts_disabled` e não há compra. A migration 0017 precisa ser aplicada antes do
+deploy da API; num banco sem ela, as rotas de skin respondem `503 schema_outdated`. O staging não tem o binding
+`FILES` (`r2_buckets: []`), então lá as skins nativas funcionam, mas o asset de uma skin personalizada responde
+`503 skin_bucket_unavailable`; o upload administrativo exigiria as contas ligadas e o binding `FILES`.
 
 ### GET /indicators
 
@@ -1248,7 +1264,8 @@ URL do cliente: `wss://server.vilanoeldobem.com.br/room?i=N`. Exige `Upgrade: we
 origem de `ALLOWED_ORIGINS` (`apps/server/wrangler.jsonc`: `https://play.vilanoeldobem.com.br`), o que bloqueia
 sequestro de WebSocket por outros sites.
 `N` = sala `0`…`7` (`MAX_ROOMS`); cada sala comporta 40 visitantes (`ROOM_CAPACITY`). Sem nome, conta, chat ou
-texto livre: só um id numérico anônimo por conexão e a pose do avatar. Nada é gravado.
+texto livre: só um id numérico anônimo por conexão, a pose e o visual do avatar e, de forma aditiva, a referência
+imutável de uma skin completa (`slug` + hash). Nada é gravado.
 
 | Direção | Mensagem | Significado |
 |---|---|---|
@@ -1256,12 +1273,14 @@ texto livre: só um id numérico anônimo por conexão e a pose do avatar. Nada 
 | cliente → sala | `["a"]` | a pessoa clicou, tocou ou digitou sem que uma pose ou visual tenha saído nos últimos 20 s (`ACTIVE_MS`); conta como atividade ([IMPL-0014](../decisions/0014-realtime-idle-timeout.md)) |
 | cliente → sala | `"ping"` | mantém a conexão; resposta `"pong"` sem acordar a sala; **não** conta como atividade |
 | cliente → sala | `["m", alvo, tíquete]` | **PROPOSTA** (IMPL-0021): um administrador pede que a sala remova a conexão `alvo`; veja [Remoção por administrador](#remoção-por-administrador-proposta) |
-| sala → cliente | `["w", id, sala]` | boas-vindas com o id anônimo |
+| sala → cliente | `["w", id, sala, caps?]` | boas-vindas com o id anônimo; `caps` traz `"skins"` quando a sala entende `["f", …]` (IMPL-0038) |
 | sala → cliente | `["s", tickMs, [[id, x, z, yaw, speed, idadeMs], …]]` | poses que mudaram (10 Hz); na entrada, a lista toda |
 | sala → cliente | `["l", id]` | alguém saiu |
 | sala → cliente | `["m", alvo, 1]` ou `["m", alvo, 0]` | **PROPOSTA** (IMPL-0021): resposta só para quem pediu a remoção; `1` = a sala fechou `alvo` com `4003`, `0` = ninguém foi fechado |
 | cliente → sala | `["k", chapéu, cachecol, suéter, cores]` | visual do avatar (ids do catálogo, IMPL-0010); a sala só aceita ids existentes no encaixe certo |
 | sala → cliente | `["k", id, [chapéu, cachecol, suéter, cores]]` | visual de alguém (ao mudar; na entrada, todos os não padrão) |
+| cliente → sala | `["f", slug, hash]` ou `["f", null]` | skin completa (IMPL-0038): `slug` de 3 a 40 caracteres `[a-z0-9_]`, `hash` `"native"` ou 16 hex; `null` volta ao avatar comum |
+| sala → cliente | `["f", id, slug, hash]` ou `["f", id, null]` | skin de alguém (ao mudar; na entrada, as não nulas); o cliente só envia `["f", …]` depois de ver `"skins"` em `caps` |
 
 A sala corrige a pose recebida: dentro do mundo, velocidade até a máxima do avatar, sem teletransporte. Cada conexão
 tem uma **reserva de deslocamento** (`apps/server/src/room.ts`): ela se recompõe com o tempo a `WALK_RATE` (velocidade
@@ -1361,12 +1380,13 @@ Corpo `{"error":"<código>"}`; erros de formulário trazem também `fields` com 
 | API | 503 | `db_unavailable` | rota dependente de D1 (incluindo `/lots`, `/ngos/:id` e rotas de conta) sem binding |
 | API | 503 | `schema_outdated` | operação de conta depende de colunas da migration 0007, da tabela `ngo_withdrawals` (0009) ou de `users.blocked` / `moderation_tickets` (0010) ausentes; atualizar esquema antes de ativar o fluxo |
 | API | 503 | `schema_outdated` | rota de doação depende das tabelas da migration 0011 ausentes; atualizar esquema antes de ativar `DONATIONS_ENABLED` |
+| API | 503 | `schema_outdated` | catálogo, asset ou compra de skin depende das tabelas da migration 0017 ausentes; o webhook de skin também responde 503 quando as doações estão desligadas; atualizar esquema antes de ativar as skins |
 | API | 409 | `account_deleting` | exclusão pendente bloqueia candidatura/arquivos, análise/aprovação/ajustes e a retirada; dono pode repetir exclusão, admin pode rejeitar candidatura aberta e liberar terreno |
 | API | 503 | `files_unavailable` | exclusão/recuperação exige armazenamento de arquivos, mas o binding `FILES` está ausente |
 | API | 503 | `file_cleanup_pending` | remoção/recuperação canônica não concluiu a limpeza; repetir `files/recover`, sem interpretar a retirada do metadado como descarte físico |
 | API | 404 | `accounts_disabled` | rota de conta com `ACCOUNTS_ENABLED` desligado |
 | API | 403 | `forbidden_origin` | rota de conta com `Origin` ausente ou fora de `ACCOUNT_ORIGINS`; `POST /auth/register` vindo do painel administrativo |
-| API | 429 | `too_many_requests` | `/auth/*` acima de 10 requisições/60 s pelo mesmo IP; envio, remoção ou recuperação de arquivo acima de 20/60 s pela mesma conta; mais de 10 bilhetes de moderação por administrador em 60 s; `/moderation/consume` acima de 60/60 s pelo mesmo endereço ou, pelo binding de serviço, pela mesma sala |
+| API | 429 | `too_many_requests` | `/auth/*` acima de 10 requisições/60 s pelo mesmo IP; envio, remoção ou recuperação de arquivo acima de 20/60 s pela mesma conta; novas cobranças de skin acima de 10/60 s pela mesma conta; mais de 10 bilhetes de moderação por administrador em 60 s; `/moderation/consume` acima de 60/60 s pelo mesmo endereço ou, pelo binding de serviço, pela mesma sala |
 | API | 415 | `json_required` | `POST` de conta sem `Content-Type: application/json` |
 | API | 413 | `too_large` | corpo acima de 16 000 bytes (32 000 na candidatura) |
 | API | 400 | `bad_json` | corpo não é um objeto JSON |
@@ -1432,9 +1452,104 @@ Corpo `{"error":"<código>"}`; erros de formulário trazem também `fields` com 
 | servidor | 503 | `multiplayer_unavailable` | `/room` sem o binding `ROOMS` |
 | API | 500 | `internal` | exceção; log `api_error <rota> <tipo>` (nunca corpo, e-mail ou token) |
 
+## Skins completas (IMPL-0038)
+
+Catálogo próprio de personagens inteiros de seis segmentos, separado das dez camadas P08. Metadados em `skins`,
+direito em `user_skin_entitlements` e compra em `skin_purchases` (migration 0017). O preço é sempre o do banco; a API
+nunca aceita um valor vindo do cliente.
+
+Todas as rotas exigem `SKINS_ENABLED = "true"`; a compra exige também `SKIN_PURCHASES_ENABLED = "true"`,
+`ACCOUNTS_ENABLED = "true"` e uma sessão. As rotas `/me/*` e `/admin/*` passam antes pela porta das contas
+(`ACCOUNTS_ENABLED`, `Origin` de `ACCOUNT_ORIGINS`).
+
+### Catálogo público
+
+| Método | Rota | Resposta |
+|---|---|---|
+| GET | `/skins` | `{skins: [...]}` com as skins **ativas**, ordenadas por criação: `id`, `slug`, `name`, `description`, `priceCents`, `isPaid`, `tier`, `vfxPreset`, `assetHash`, `builtin`; nunca `assetKey` |
+| GET | `/skins/:slug/asset?v=<hash>` | JSON normalizado da skin personalizada ativa; `Content-Type: application/json`; com `v` igual a `assetHash`, cache `public, max-age=31536000, immutable`; sem o hash, `no-store` |
+
+O asset só existe para skin personalizada com objeto no R2: uma nativa não tem `assetKey` e responde
+`404 skin_not_found`; uma linha ativa sem objeto responde `404 skin_asset_unavailable`. Sem o binding `FILES`,
+`503 skin_bucket_unavailable`.
+
+### Conta e compra
+
+| Método | Rota | Resposta |
+|---|---|---|
+| GET | `/me/skins` | `{owned: slug[]}`: skins **ativas** com direito ativo da conta, em ordem de slug |
+| POST | `/me/skins/:slug/purchase` | `{purchase}`; corpo `{accountId, idempotencyKey}`; `201` na cobrança nova, `200` ao repetir uma cobrança existente |
+| GET | `/me/skins/purchases/:id?refresh=1` | `{purchase}` de uma compra da própria conta; `refresh=1` consulta o provedor |
+| POST | `/me/skins/purchases/:id/simulate` | `{purchase}`; só fora de produção, só numa cobrança `devMode` da própria conta; em produção com contas ligadas, `404 not_found` |
+
+`POST /me/skins/:slug/purchase` exige uma skin ativa **paga** (`skin_free` se gratuita), `accountId` igual ao da
+sessão (`account_changed` se não), uma chave de idempotência UUID e o limite `DONATION_LIMITER` de 10 novas
+cobranças por 60 s por conta. A linha nasce `creating` antes de chamar a AbacatePay; a mesma chave com o mesmo
+pedido devolve a mesma compra, uma cobrança viva (`creating`/`pending`) do mesmo par conta+skin é devolvida sem uma
+segunda cobrança, e uma compra `unknown` bloqueia nova tentativa (`purchase_unknown`) até ser confirmada. O valor vem
+de `skins.price_cents` (entre R$ 2,00 e R$ 500,00 para skin paga) e a cobrança nasce com 30 minutos de validade
+(ou a validade devolvida pelo provedor). O `purchase` traz
+`id`, `skinId`, `slug`, `name`, `amountCents`, `status`, `brCode`, `brCodeBase64`, `expiresAt`, `paidAt`, `devMode` e
+`createdAt`.
+
+Status possíveis: `creating`, `pending`, `unknown`, `failed`, `paid`, `refunded`, `under_dispute`, `expired` e
+`cancelled`. `GET` de uma compra `creating` com mais de 60 s a converte em `unknown`; `refresh=1` só consulta o
+provedor quando a compra está `pending` e aplica a transição. O simulador de sandbox confirma pelo próprio provedor
+(`simulatePixPayment`), nunca gravando `paid` por conta própria.
+
+### Administração
+
+| Método | Rota | Resposta |
+|---|---|---|
+| GET | `/admin/skins` | catálogo completo, incluindo inativas; cada linha traz `isActive`, `assetKey`, `purchases`, `entitlements`, `createdAt` e `updatedAt` |
+| POST | `/admin/skins` | multipart `file` + `slug`, `name`, `description`, `priceCents`, `isPaid`, `vfxPreset`; `201 {skin, definition}`; cria **inativa** |
+| GET | `/admin/skins/:id/preview` | `{skin, definition}`: nativa vem do código; personalizada vem do R2 |
+| PATCH | `/admin/skins/:id` | `{skin}`; `name`, `description`, `priceCents`, `isPaid`, `isActive` e `vfxPreset`, todos opcionais |
+| DELETE | `/admin/skins/:id` | `204`; só skin personalizada sem compra nem direito; apaga o objeto do R2 e a linha |
+| GET | `/admin/skins/purchases` | `{purchases: [...]}`: últimas 50 compras com `id`, `nickname`, `skinSlug`, `skinName`, `amountCents`, `status`, `createdAt` e `paidAt`; nunca e-mail |
+
+O upload aceita `.vox` (MagicaVoxel, dividido em seis segmentos por `autoRigVox`) ou `.json` normalizado; os dois
+passam por `parseFullSkin`. Limites: arquivo até 2 MiB, 2 200 voxels e 500 faces no total, até 3 anexos de 320
+voxels cada, coordenadas de −64 a 64. `slug` usa `[a-z0-9_]{3,40}`, nome tem 1 a 60 caracteres, descrição até 280 e
+preço de 0 a 50 000 centavos (skin paga, no mínimo 200). Uma skin nativa pode mudar de texto, preço, publicação e
+VFX, mas não de slug, modelo ou existência. Toda escrita administrativa grava `skin.create`, `skin.update` ou
+`skin.delete` em `audit_events`.
+
+### Webhook e direito
+
+`POST /webhooks/abacatepay` aceita cobranças de skin mesmo com `DONATIONS_ENABLED` desligado, desde que as duas
+bandeiras de skin estejam ligadas. Ele verifica a assinatura, encontra a compra por `provider_charge_id`, pelo
+`externalId` (o id da compra) ou por `metadata.skinPurchaseId`, registra o id do evento uma vez (repetição devolve
+`{ok: true, applied: false, duplicate: true}`) e aplica `paid`, `refunded`, `under_dispute`, `expired` ou
+`cancelled`. O direito é recalculado a cada transição: `paid` e `under_dispute` concedem a skin; estorno, expiração
+ou cancelamento removem o direito, a menos que exista outra compra paga ou em disputa para o mesmo par conta+skin.
+Sem doações ligadas, um evento sem compra de skin correspondente é registrado como ignorado; com doações ligadas,
+ele segue para o fluxo de doações.
+
+### Desligado e erros
+
+Com `SKINS_ENABLED` desligado, `/skins` e `/skins/:slug/asset` respondem `404 skins_disabled`. As rotas `/me/*` e
+`/admin/*` respondem antes `404 accounts_disabled` se as contas estiverem desligadas; com contas ligadas e
+`SKINS_ENABLED` desligado, respondem `skins_disabled`. Com `SKIN_PURCHASES_ENABLED` desligado e o resto ligado, a
+criação e a consulta de compra respondem `404 skin_purchase_disabled`; o catálogo e `/me/skins` continuam.
+
+| Status | Códigos | Quando |
+|---|---|---|
+| 400 | `invalid_skin`, `invalid_slug`, `invalid`, `invalid_idempotency_key`, `skin_file_required` | definição inválida, slug fora do formato, metadados inválidos (com `fields` em pt-BR), chave que não é UUID ou multipart sem arquivo |
+| 401 | `not_signed_in` | `/me/skins` ou compra sem sessão |
+| 403 | `forbidden_origin`, `admin_only` | `Origin` fora de `ACCOUNT_ORIGINS`; `/admin/*` sem papel `admin` |
+| 404 | `accounts_disabled`, `skins_disabled`, `skin_purchase_disabled`, `skin_not_found`, `skin_asset_unavailable`, `purchase_not_found`, `not_found` | porta das contas, bandeira de skin, skin/compra inexistente, asset ausente, simulador em produção com contas ligadas |
+| 409 | `skin_free`, `skin_exists`, `skin_builtin`, `skin_has_purchases`, `idempotency_conflict`, `account_changed`, `purchase_unknown` | skin gratuita, slug repetido, nativa, com compras/direitos, mesma chave com outro pedido, `accountId` diferente da sessão, compra ambígua anterior |
+| 413 | `skin_file_too_large` | corpo ou arquivo acima de 2 MiB |
+| 415 | `skin_file_type` | `Content-Type` não multipart ou extensão diferente de `.vox`/`.json` |
+| 429 | `too_many_requests` | mais de 10 novas cobranças de skin por 60 s pela mesma conta |
+| 503 | `db_unavailable`, `skin_bucket_unavailable`, `schema_outdated`, `payment_provider_unavailable` | sem D1, sem binding `FILES`, migration 0017 ausente, AbacatePay sem chave/fora do ar |
+
 ## Ver também
 
-[architecture.md](architecture.md) · [storage.md](storage.md) · [IMPL-0008](../decisions/0008-multiplayer-presence-durable-objects.md) ·
+[architecture.md](architecture.md) · [storage.md](storage.md) · [shop.md](shop.md) ·
+[IMPL-0008](../decisions/0008-multiplayer-presence-durable-objects.md) ·
 [IMPL-0009](../decisions/0009-split-client-api-server-shared.md) · [IMPL-0011](../decisions/0011-accounts-magic-link-ngo-review.md) ·
 [IMPL-0023](../decisions/0023-donations-abacatepay.md) ·
+[IMPL-0038](../decisions/0038-paid-full-body-skins.md) ·
 [IMPL-0015](../decisions/0015-dash-backoffice-app.md)

@@ -27,6 +27,7 @@ import { Lots } from "./ui/Lots";
 import { Pending } from "./ui/Pending";
 import { Shell } from "./ui/Shell";
 import { Blocked, NotAdmin, SignIn, Starting, Unavailable } from "./ui/SignIn";
+import { Skins } from "./ui/Skins";
 import { System } from "./ui/System";
 import { Users } from "./ui/Users";
 
@@ -50,18 +51,28 @@ export function App() {
     })
   );
 
-  /** Extra flags the screens need (donations, IMPL-0023); read once per admin session. */
+  /** Extra flags the screens need (donations, IMPL-0023; skins, IMPL-0038); read once per admin session. */
   const [donations, setDonations] = useState(false);
+  const [skins, setSkins] = useState(false);
 
   useEffect(() => {
     if (session.kind !== "signed_in" || !isAdmin(session)) {
       setDonations(false);
+      setSkins(false);
       return;
     }
     let live = true;
     api.config().then(
-      (config) => live && setDonations(config.donations === true),
-      () => live && setDonations(false)
+      (config) => {
+        if (!live) return;
+        setDonations(config.donations === true);
+        setSkins(config.skins === true);
+      },
+      () => {
+        if (!live) return;
+        setDonations(false);
+        setSkins(false);
+      }
     );
     return () => {
       live = false;
@@ -129,6 +140,9 @@ export function App() {
         <Applications id={route.id} unknown={route.unknown === true} locked={locked} accountId={session.kind === "signed_in" ? session.user.id : undefined} />
       )}
       {route.section === "lots" && <Lots locked={locked} />}
+      {route.section === "skins" && (
+        <Skins locked={locked} skinsOn={!locked && skins} accountId={session.kind === "signed_in" ? session.user.id : undefined} />
+      )}
       {route.section === "audit" && <Audit locked={locked} />}
       {route.section === "users" && <Users locked={locked} accountId={session.kind === "signed_in" ? session.user.id : undefined} />}
       {route.section === "system" && <System />}

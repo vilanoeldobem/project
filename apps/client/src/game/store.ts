@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import { DEFAULT_LOOK, type Look } from "@vila/shared/game/cosmetics";
+import { FULL_SKIN_SLUG } from "@vila/shared/game/full-skins";
 import { COSMETICS_V2, sanitizeLookIn, unlockedIdsIn } from "@vila/shared/game/cosmetics-v2";
 import { DEFAULT_APPEARANCE, sanitizeAppearance, type Appearance } from "@vila/shared/game/appearance";
 import { EMPTY_PROGRESS, type Mission, type Progress } from "@vila/shared/game/progress";
@@ -13,6 +14,7 @@ import type { StoryGameId } from "./story-games";
 export const LOCAL_ACCOUNT_ACTIONS = {
   donation: "abrir a página de pagamento da ONG",
   wardrobe: "equipar este item",
+  skin: "comprar ou equipar esta skin",
   mission: "concluir a missão",
   game: "começar o minijogo",
 } as const;
@@ -201,6 +203,17 @@ function loadLookPreference(): Partial<Record<string, unknown>> | null {
 // Chosen character appearance (P07, "não são dados da conta"): a visual preference of this browser only, never
 // sent to the presence room. Always re-checked field by field.
 const APPEARANCE_KEY = "vila.appearance.v1";
+/** Selected full-body skin (IMPL-0038); always re-checked against the active catalogue and entitlement. */
+const FULL_SKIN_KEY = "vila.full-skin.v1";
+
+function loadFullSkinId(): string | null {
+  try {
+    const value = localStorage.getItem(FULL_SKIN_KEY);
+    return value && FULL_SKIN_SLUG.test(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 function loadAppearance(): Appearance {
   try {
@@ -286,6 +299,9 @@ interface VilaState {
   progressOwner: string | null;
   look: Look;
   setLook: (patch: Partial<Look>) => void;
+  /** Full-body skin slug, or null for the ordinary avatar; re-checked against catalogue/entitlement. */
+  fullSkinId: string | null;
+  setFullSkin: (id: string | null) => void;
   /** The character's appearance (P07): local to this browser, used by the player's own avatar and portrait. */
   appearance: Appearance;
   setAppearance: (patch: Partial<Appearance>) => void;
@@ -384,6 +400,17 @@ export const useVila = create<VilaState>((set, get) => ({
   progress: initialProgress,
   progressOwner: null,
   look: sanitizeLookIn(COSMETICS_V2, preferredLook, initialProgress),
+  fullSkinId: loadFullSkinId(),
+  setFullSkin: (id) => {
+    const next = id && FULL_SKIN_SLUG.test(id) ? id : null;
+    try {
+      if (next) localStorage.setItem(FULL_SKIN_KEY, next);
+      else localStorage.removeItem(FULL_SKIN_KEY);
+    } catch {
+      /* storage unavailable: the selection lasts for this session */
+    }
+    set({ fullSkinId: next });
+  },
   setLook: (patch) => {
     const look = sanitizeLookIn(COSMETICS_V2, { ...get().look, ...patch }, get().progress);
     preferredLook = look;
