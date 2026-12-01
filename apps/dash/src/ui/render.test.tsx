@@ -376,7 +376,7 @@ describe("pending areas", () => {
     const page = html(<Pending />);
     expect(count(page, 'data-state="pending"')).toBe(3);
     for (const title of ["Doações", "Indicadores", "Documentos e logos das ONGs"]) expect(page).toContain(`>${title}</strong>`);
-    for (const id of ["PEN-004", "PEN-006", "IMPL-0002", "DEC-027", "PEN-019", "OQ-12", "IMPL-0017"]) expect(page).toContain(id);
+    for (const id of ["DEC-027", "PEN-019", "OQ-12", "IMPL-0017"]) expect(page).toContain(id);
     expect(page).not.toMatch(/<button|<a |<input|R\$|\d+%/);
   });
 
@@ -730,11 +730,11 @@ describe("donations in the dashboard (IMPL-0023, PROPOSTA)", () => {
 
   it("shows the management area only with the flag on and an admin account on screen", () => {
     const on = html(<Pending donationsOn accountId={ADMIN.id} />);
-    expect(on).toContain("Doações e AbacatePay (PROPOSTA)");
-    expect(on).not.toContain("A Vila não processa nenhuma doação hoje");
-    // Accounts off: the same honest note as before, and no management form.
+    expect(on).toContain("Doações e AbacatePay");
+    expect(on).toContain("Para receber via Pix, a ONG precisa de uma subconta vinculada.");
+    expect(on).not.toContain("ainda não aprovada em produção");
     for (const page of [html(<Pending donationsOn={false} accountId={ADMIN.id} />), html(<Pending donationsOn accountId={ADMIN.id} locked />), html(<Pending donationsOn />)]) {
-      expect(page).toContain("A Vila não processa nenhuma doação hoje");
+      expect(page).toContain("A gestão de doações está indisponível nesta sessão.");
       expect(page).not.toContain("data-action=\"global-donation\"");
     }
   });
@@ -744,7 +744,7 @@ describe("donations in the dashboard (IMPL-0023, PROPOSTA)", () => {
       <Review id={DETAIL.application.id} d={DETAIL} filesOn donationsOn accountId={ADMIN.id} onDetail={() => {}} />
     );
     expect(page).toContain('data-action="payment-config"');
-    expect(page).toContain("Recebimento de doações (PROPOSTA)");
+    expect(page).toContain("Recebimento de doações");
     expect(page).toContain("AbacatePay (subconta Pix pelo CNPJ)");
     expect(page).toContain("Link próprio de pagamento (HTTPS)");
     expect(page).toContain("Em uma doação de R$ 2,00: parcela da ONG R$ 1,10 · parcela da Vila R$ 0,90.");

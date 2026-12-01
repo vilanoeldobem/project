@@ -61,10 +61,10 @@ export function DonationsAdmin({ accountId }: { accountId: string }) {
   useEffect(load, [load]);
   return (
     <>
-      <h2>Doações e AbacatePay (PROPOSTA)</h2>
+      <h2>Doações e AbacatePay</h2>
       <p className="lead">
-        Painel de uma funcionalidade ainda não aprovada em produção (<code>DONATIONS_ENABLED</code>): as decisões sobre parceira, provedor e Título
-        seguem pendentes (PEN-004, PEN-006, PEN-026). Nenhum valor aparece sem ter passado pelo provedor ou por uma conferência administrativa.
+        Para receber via Pix, a ONG precisa de uma subconta vinculada. Os totais consideram pagamentos confirmados pela AbacatePay e comprovantes
+        conferidos pela equipe.
       </p>
       <Live loading={overview === null} error={error} onRetry={load}>
         {overview && (
@@ -137,7 +137,8 @@ function GlobalSettings({ settings, accountId, onSaved }: { settings: DonationOv
   };
   return (
     <section data-action="global-donation">
-      <h3>Doação global: instituição parceira e split padrão</h3>
+      <h3>Doação global</h3>
+      <p>{settings.configured ? "Instituição parceira configurada." : "Falta cadastrar a instituição parceira para receber doações globais."}</p>
       <p className="muted">
         A doação global vai para uma única instituição parceira (DEC-010..013). O CNPJ cria a subconta na AbacatePay quando ela ainda não existe e
         nunca aparece em tela pública.
@@ -409,7 +410,7 @@ export function NgoPaymentConfig({
   };
   return (
     <section data-action="payment-config">
-      <h2>Recebimento de doações (PROPOSTA)</h2>
+      <h2>Recebimento de doações</h2>
       <SavedNgoPayment payment={payment} />
       {!published && <p className="muted" data-payment-publication="unpublished">A casa precisa estar publicada para oferecer doações na Vila.</p>}
       {requested?.method && (
