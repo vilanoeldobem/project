@@ -1,6 +1,6 @@
 # IMPL-0040: skins completas pagas — catálogo próprio, Pix pela AbacatePay e direito no servidor
 
-**Status:** Aprovada pelo responsável pelo produto em 2026-11-30; implementação em andamento.
+**Status:** Aprovada pelo responsável pelo produto em 2026-11-30; implementação local em 2026-11-30. O checkout real depende de contas, secrets do provedor e deploy aprovado.
 **Data:** 2026-11-30
 **Fontes:** pedido do responsável pelo produto de 2026-11-30 (“as skins são premium mesmo, pagas via AbacatePay”);
 IMPL-0002 (sem pagamento simulado); IMPL-0023/0028 (Pix e reconciliação AbacatePay); IMPL-0027 (provador P08 e
