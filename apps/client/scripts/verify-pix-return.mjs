@@ -132,6 +132,7 @@ async function openDestination(page, target) {
     // Existing loopback-only QA hook opens the same house panel as reaching plaza-01 from the square.
     await page.waitForFunction(() => typeof window.__vila?.extra.panel === "function");
     await page.evaluate(lot => window.__vila.extra.panel("lot", lot), plaza);
+    await page.locator("summary").filter({ hasText: "Doar para esta ONG" }).click();
   }
 }
 
