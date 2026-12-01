@@ -14,6 +14,7 @@ import { NPCS } from "@vila/shared/game/world";
 import { catalogFor, questStateIn, STORY_CATALOG } from "@vila/shared/game/quests-v2/catalog";
 import { MANIFEST } from "@vila/shared/game/quests-v2/manifest";
 import { worldStatesIn } from "@vila/shared/game/quests-v2/states";
+import { MINIGAME_SITES } from "@vila/shared/game/minigame-sites";
 import { ALL_WORLD } from "@vila/shared/game/quests-v2/world";
 
 /** The panels the board screenshots open by name (`extra.panel`); the ones that need an id are built at call time. */
@@ -138,6 +139,7 @@ export function installDevtools() {
       /** XP gained between two progress snapshots, from the canonical manifest; the verifiers compare it exactly. */
       newlyCompletedXp: (before, after) =>
         newlyCompletedXp(before as Record<string, true>, after as Record<string, true>, MANIFEST),
+      minigameSites: () => MINIGAME_SITES.map(({ gameId, point }) => ({ gameId, x: point.x, z: point.z })),
       storyWorld: () => ({
         npcs: ALL_WORLD.npcs.map((npc) => ({ id: npc.id, name: npc.name, x: npc.x, z: npc.z, book: npc.book })),
         spawns: ALL_WORLD.spawns.map((spawn) => ({ id: spawn.id, questId: spawn.questId, x: spawn.x, z: spawn.z, book: spawn.book })),

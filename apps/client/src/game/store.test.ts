@@ -234,6 +234,8 @@ describe("what is near the avatar", () => {
       { kind: "shop", shopId: "shop-04" },
       { kind: "billboard", billboardId: "billboard-01" },
       { kind: "billboard", billboardId: "billboard-04" },
+      { kind: "minigame", gameId: "jogo-da-memoria" },
+      { kind: "minigame", gameId: "lago-dos-reflexos" },
     ] as const;
     for (const [i, a] of all.entries()) for (const [j, b] of all.entries()) expect([i, j, sameNearby(a, b ? { ...b } : b)]).toEqual([i, j, i === j]);
   });

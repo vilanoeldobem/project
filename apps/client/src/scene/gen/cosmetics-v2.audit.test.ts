@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { COSMETICS as V1, DEFAULT_LOOK, SLOTS } from "@vila/shared/game/cosmetics";
 import { COSMETICS_V2, isPaid, isUnlockedIn, sanitizeLookIn } from "@vila/shared/game/cosmetics-v2";
+import { MINIGAME_COSMETICS } from "@vila/shared/game/cosmetics-minigames";
 import { EMPTY_PROGRESS } from "@vila/shared/game/progress";
 import * as B01 from "@vila/shared/game/quests-v2/books/book-01";
 import * as B02 from "@vila/shared/game/quests-v2/books/book-02";
@@ -84,15 +85,30 @@ describe("the 60 book cosmetics", () => {
     expect(new Set(COSMETIC_MODELS_V2.map((model) => model.id)).size).toBe(COSMETIC_MODELS_V2.length);
   });
 
-  it("keeps the 160-item union, the v1 prefix and the append-only slot order", () => {
+  it("keeps the 162-item union, the v1 prefix and the append-only slot order", () => {
     expect(V1).toHaveLength(100);
-    expect(COSMETICS_V2).toHaveLength(160);
+    expect(COSMETICS_V2).toHaveLength(162);
     expect(COSMETICS_V2.slice(0, V1.length)).toEqual(V1);
     for (const slot of SLOTS) {
-      const expected = [...V1.filter((item) => item.slot === slot), ...BOOKS.flatMap((book) => book.COSMETICS.filter((item) => item.slot === slot))];
+      const expected = [
+        ...V1.filter((item) => item.slot === slot),
+        ...BOOKS.flatMap((book) => book.COSMETICS.filter((item) => item.slot === slot)),
+        ...MINIGAME_COSMETICS.filter((item) => item.slot === slot),
+      ];
       const actual = COSMETICS_V2.filter((item) => item.slot === slot);
       expect(actual.map((item) => item.id), slot).toEqual(expected.map((item) => item.id));
-      expect(actual, slot).toHaveLength(16);
+      expect(actual, slot).toHaveLength(expected.length);
+    }
+    expect(MINIGAME_COSMETICS).toHaveLength(2);
+    for (const item of MINIGAME_COSMETICS) {
+      expect(item.unlock.kind, item.id).toBe("mission");
+      expect(isPaid(item), item.id).toBe(false);
+      const model = COSMETIC_MODELS_V2.find((candidate) => candidate.id === item.id);
+      expect(model, item.id).toBeDefined();
+      if (!model) continue;
+      const measured = measure(model.layer.voxels);
+      expect(measured.voxels, item.id).toBeLessThanOrEqual(40);
+      expect(measured.faces, item.id).toBeLessThanOrEqual(140);
     }
   });
 

@@ -42,6 +42,7 @@ import {
   SITES,
 } from "@vila/shared/game/world";
 
+import { MINIGAME_SITES } from "@vila/shared/game/minigame-sites";
 import type { Nearby } from "./store";
 
 /** How far beyond its reach a target that is on offer stays on offer. */
@@ -105,6 +106,7 @@ const NEAR_QUEST: Nearby[] = QUEST_INTERACTIONS.map((i) => ({ kind: "quest", int
 const NEAR_LOT: Nearby[] = LOTS.map((l) => ({ kind: "lot", lotId: l.id }));
 const NEAR_PANEL: Nearby = { kind: "donation-panel" };
 const NEAR_TREE: Nearby = { kind: "tree" };
+const NEAR_GAME: NonNullable<Nearby>[] = MINIGAME_SITES.map((site) => ({ kind: "minigame" as const, gameId: site.gameId }));
 /**
  * Places of the expanded village: where each one is used from. Shops, the civic buildings, parks and squares of
  * the rings (IMPL-0031) and the boards first, then the plots.
@@ -113,9 +115,10 @@ const PLACES: Array<{ x: number; z: number; near: NonNullable<Nearby> }> = [
   ...SHOPS.map((s) => ({ x: s.door.x, z: s.door.z, near: { kind: "shop" as const, shopId: s.id } })),
   ...SITES.map((site) => ({ x: site.front.x, z: site.front.z, near: { kind: "site" as const, siteId: site.id } })),
   ...BILLBOARDS.map((b) => ({ x: b.point.x, z: b.point.z, near: { kind: "billboard" as const, billboardId: b.id } })),
+  ...MINIGAME_SITES.map((site, i) => ({ x: site.point.x, z: site.point.z, near: NEAR_GAME[i] })),
   ...RESIDENTIAL_PLOTS.map((p) => ({ x: p.front.x, z: p.front.z, near: { kind: "plot" as const, plotId: p.id } })),
 ];
-const FIRST_PLOT = SHOPS.length + SITES.length + BILLBOARDS.length;
+const FIRST_PLOT = SHOPS.length + SITES.length + BILLBOARDS.length + MINIGAME_SITES.length;
 const PLACE_OF = new Map<unknown, number>(PLACES.map((p, i) => [p.near, i]));
 const LOT_OF = new Map<unknown, number>(NEAR_LOT.map((n, i) => [n, i]));
 const NPC_OF = new Map<unknown, number>(NEAR_NPC.map((n, i) => [n, i]));

@@ -17,7 +17,7 @@ import type { Voxel } from "./models";
 import { voxelGeometries } from "./Voxels";
 
 const SIZE = 0.18;
-const HEIGHT = 5.3;
+const HEIGHT = 6.4;
 const RADIUS = 28; // Match the nearby NPC name labels.
 const SYMBOLS = ["!", "...", "?"] as const;
 const CATALOG = catalogFor(true, true);
@@ -70,8 +70,9 @@ function MarkerInstances({ kind, positions }: { kind: NpcMarker; positions: read
     if (!body) return;
     const glow = lit.current;
     const motion = U.uMotion.value;
-    positions.forEach(({ x, z }, i) => {
-      const near = Math.hypot(sim.pose.x - x, sim.pose.z - z) <= RADIUS;
+    let visible = 0;
+    positions.forEach(({ x, z }) => {
+      if (Math.hypot(sim.pose.x - x, sim.pose.z - z) > RADIUS) return;
       const phase = x * 0.43 + z * 0.29;
       const t = clock.elapsedTime;
       const bob = kind === "!" ? 0.12 * Math.sin(t * 2.5 + phase) : kind === "?" ? 0.05 * Math.sin(t * 1.8 + phase) : 0;
@@ -79,11 +80,18 @@ function MarkerInstances({ kind, positions }: { kind: NpcMarker; positions: read
       const pulse = kind === "?" ? 1 + 0.08 * Math.sin(t * 2 + phase) * motion : 1;
       transform.position.set(x + drift * motion, HEIGHT + bob * motion, z);
       transform.quaternion.copy(camera.quaternion);
-      transform.scale.setScalar(near ? pulse : 0);
+      transform.scale.setScalar(pulse);
       transform.updateMatrix();
-      body.setMatrixAt(i, transform.matrix);
-      glow?.setMatrixAt(i, transform.matrix);
+      body.setMatrixAt(visible, transform.matrix);
+      glow?.setMatrixAt(visible, transform.matrix);
+      visible++;
     });
+    body.count = visible;
+    body.visible = visible > 0;
+    if (glow) {
+      glow.count = visible;
+      glow.visible = visible > 0;
+    }
     body.instanceMatrix.needsUpdate = true;
     if (glow) glow.instanceMatrix.needsUpdate = true;
   });

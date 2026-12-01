@@ -15,6 +15,7 @@ import { MODELS as B07 } from "./cosmetics/book-07";
 import { MODELS as B08 } from "./cosmetics/book-08";
 import { MODELS as B09 } from "./cosmetics/book-09";
 import { MODELS as B10 } from "./cosmetics/book-10";
+import { MODELS as MINIGAMES } from "./cosmetics/minigames";
 
 export interface CosmeticModel {
   id: string;
@@ -34,6 +35,7 @@ export const COSMETIC_MODELS_V2: readonly CosmeticModel[] = [
   ...B08,
   ...B09,
   ...B10,
+  ...MINIGAMES,
 ];
 
 const BY_ID = new Map(COSMETIC_MODELS_V2.map((model) => [model.id, model]));

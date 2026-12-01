@@ -148,6 +148,14 @@ async function doObjective(page, quest, eventId, storyWorld) {
     const check = dialog.getByRole("button", { name: /^Conferir$/ });
     if (await check.count()) {
       for (let attempt = 0; attempt < 3; attempt++) await check.click();
+    } else if (await dialog.locator(".game-board--lanterns [data-lantern]").count()) {
+      // The lantern sequence has no check button: a wrong lantern is one attempt.
+      const lanterns = dialog.locator(".game-board--lanterns [data-lantern]");
+      const count = await lanterns.count();
+      for (let attempt = 0; attempt < 4; attempt++) {
+        await lanterns.nth(0).click();
+        await lanterns.nth(1 % count).click();
+      }
     } else {
       const retry = dialog.getByRole("button", { name: /Recomeçar|Tentar outra vez/ });
       for (let attempt = 0; attempt < 3; attempt++) await retry.click();

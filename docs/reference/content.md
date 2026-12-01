@@ -105,9 +105,16 @@ rótulo curto de símbolo + nome (`?`, `!`, `...` ou o nome). O painel de leitur
 as quests ligadas. Posições e rótulos são sugestões PROPOSTA; a copy diz
 "ao sul" para o trenó e o trenó pequeno, que estão em `+z` na tela. Ver [quests.md](quests.md).
 
+## 3b. Minijogos ancorados (IMPL-0038)
+
+Os dezoito minijogos não criam geradores de voxels novos: cada um tem um anel de luz no chão, sem colisor, ao lado de um
+cenário existente (lojas, prédios cívicos, parques, praças, o lago, a feira e o balcão do correio). O anel é desenhado
+numa malha agregada, a ação contextual única do HUD abre o jogo e a tabela de lugares é `minigame-sites.ts`; a lista
+com anfitrião e categoria está em [quests-v2.md](quests-v2.md#8-minijogos-ancorados-impl-0038).
+
 ## 4. Cosméticos do avatar e o provador P08 (PROPOSTA)
 
-Catálogo e regras em `packages/shared/src/game/cosmetics.ts`; modelos de voxels em
+O catálogo unido tem 162 entradas (112 gratuitas e 50 pagas), incluindo dois itens gratuitos de minijogo em `special` e `back`. Catálogo e regras em `packages/shared/src/game/cosmetics.ts`; modelos de voxels em
 `apps/client/src/scene/gen/cosmetics.ts`. A prancha P08 fixa **dez categorias**: capacete, blusa, calça, vestido,
 sapato, costas, rosto, mão esquerda, mão direita e especial. São **100 entradas** (80 gratuitas e 20 pagas), com 94
 modelos e seis estados "sem item". O padrão de cada slot é o primeiro item, e o visual escolhido fica neste navegador
