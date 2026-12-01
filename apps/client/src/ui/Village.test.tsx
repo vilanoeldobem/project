@@ -274,7 +274,7 @@ describe("a published house on one of the new lots and the donations of IMPL-002
     expect(html).toContain(`Terreno ${Number(lot.slice(-2))}`);
     expect(html).toContain("Destinatário: esta ONG");
     expect(html).toMatch(/<button class="btn btn--primary" disabled="">Doar para esta ONG<\/button>/);
-    expect(html).toContain("Pagamento ainda não habilitado (PEN-006).");
+    expect(html).toContain("Pagamento ainda não habilitado.");
     expect(html).not.toMatch(/Pix|QR Code|Gerar|página de pagamento/);
     // The only other button of the house is the free game.
     expect(buttons(html).filter((b) => !b.includes("disabled"))).toHaveLength(1);
