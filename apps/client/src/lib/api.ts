@@ -11,6 +11,7 @@ export interface Indicator {
   value: number | null;
   /** User-facing reason (pt-BR) when `value` is null. */
   note?: string;
+  detail?: string;
 }
 
 export type LotState = "available" | "application_sent" | "under_review" | "published";
@@ -103,6 +104,7 @@ export interface PublicNgo {
   website?: string | null;
   contactEmail?: string | null;
   socialLinks?: import("@vila/shared/accounts/validate").NgoSocialLinks;
+  impact?: { peoplePer100Brl: number; estimatedPeople: number | null };
 }
 
 export const fetchPublicNgo = async (ngoId: string): Promise<PublicNgo | null> => {

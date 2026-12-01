@@ -105,6 +105,15 @@ describe("NGO application (P12; DEC-015)", () => {
     expect(errors.declarations).toBeDefined();
   });
 
+  it("requires a whole impact estimate in the new form and accepts older submissions", () => {
+    expect(validateApplication(VALID_APP, TODAY, true).errors.peoplePer100Brl).toBeDefined();
+    expect(validateApplication(VALID_APP, TODAY).value).not.toHaveProperty("peoplePer100Brl");
+    expect(validateApplication({ ...VALID_APP, peoplePer100Brl: 0 }, TODAY, true).value.peoplePer100Brl).toBe(0);
+    for (const value of [-1, 1.5, Infinity, "5"]) {
+      expect(validateApplication({ ...VALID_APP, peoplePer100Brl: value }, TODAY).errors.peoplePer100Brl).toBeDefined();
+    }
+  });
+
   it("keeps optional public HTTPS links for recognized social networks", () => {
     const input = { instagram: " https://instagram.example/ong-teste/ ", facebook: "", other: "https://example.com" };
     const result = validateApplication({ ...VALID_APP, socialLinks: input }, TODAY);

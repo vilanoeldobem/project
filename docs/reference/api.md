@@ -162,10 +162,10 @@ Cache 30 s. O [dicionário de contagem da Vila](indicator-sources.md) detalha as
 | key | Fonte | Valor na 0.4.0 |
 |---|---|---|
 | `approved_ngos` | ONGs com `status='published'` ligadas a um terreno `published` (o que a Vila mostra; uma ONG retirada não tem terreno e não é contada) | número (ou `null` sem D1) |
-| `registered_users` | — | `null` (o código ainda traz a nota "Cadastro ainda não implementado.") |
+| `registered_users` | contas com e-mail confirmado em `users` | número, ou `null` com cadastro desligado ou base indisponível |
 | `confirmed_donations` | `donations` com `status='paid'`, lida só com `DONATIONS_ENABLED = "true"` | número, ou `null` com a bandeira desligada (PEN-004, PEN-006) |
 | `confirmed_amount` | soma de `donations.amount_cents` das mesmas doações | número em **centavos**, ou `null` |
-| `people_impacted` | — | `null` (exige metodologia) |
+| `people_impacted` | soma da estimativa de cada ONG aprovada sobre o valor bruto de suas doações reais confirmadas | inteiro arredondado após a soma, ou `null` sem fonte |
 
 ```json
 { "updatedAt": "2026-11-08T21:00:00.000Z", "indicators": [ { "key": "approved_ngos", "label": "ONGs aprovadas", "value": 0 } ] }
@@ -527,6 +527,7 @@ vazio enquanto o envio estiver desligado).
 | | `description` | 50 a 2000 caracteres |
 | | `tags` | 1 a 4 de `children`, `elderly`, `animals`, `education`, `health`, `food`, `housing`, `environment`, `culture`, `sport`, `disability`, `women` (DEC-028; lista **PROPOSTA**) |
 | | `projects` | até 20 (`[{title, description}]`, título 3–80, descrição até 400; acima do limite retorna erro no campo) |
+| | `peoplePer100Brl` | inteiro não negativo estimado pela ONG para cada R$ 100 doados, obrigatório no formulário atual |
 | 4. Revisão e envio | `lotId` | ID escolhido no mapa ou na lista de terrenos da praça e dos anéis. Deve estar em estado `available` ou pertencer à candidatura. A reserva acontece no envio. |
 | | `publishPresentationOnApproval` | `true` no formulário que apresenta a autorização de publicação. A aprovação publica a apresentação, o terreno e os links sociais juntos. Candidaturas antigas mantêm o fluxo de publicação pelo responsável. |
 
@@ -669,7 +670,7 @@ O perfil textual público degrada para `photos: []` se não houver bucket/tabela
 
 | Rota | Contrato |
 |---|---|
-| `GET /ngos/:id` | `{ngo: {id, name, summary, description, tags, projects, lotId, photos, profilePending?, city?, website?, contactEmail?, socialLinks?}}` |
+| `GET /ngos/:id` | `{ngo: {id, name, summary, description, tags, projects, lotId, photos, profilePending?, city?, website?, contactEmail?, socialLinks?, impact?}}`, com `impact: {peoplePer100Brl, estimatedPeople}` quando há estimativa informada |
 | `GET /ngo/public-profile` | `{profile: {ngoId, lotId, organizationName, revision, fields}}` para a conta responsável pela ONG aprovada com terreno publicado |
 | `POST /ngo/public-profile` | `accountId`, `ngoId`, `revision` e os campos públicos. Retorna `{profile}` com a revisão atualizada |
 | `POST /ngo/photos?ngoId=:id&position=0` | bytes crus PNG/JPEG, `Content-Type`, `X-Vila-Account`, `X-Vila-Caption: encodeURIComponent(legenda)`; `201 {photo}` pendente |

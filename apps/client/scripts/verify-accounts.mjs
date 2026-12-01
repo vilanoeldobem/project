@@ -439,6 +439,7 @@ await click(a.getByRole("button", { name: "Continuar" }));
 await a.getByLabel("Resumo público *").fill("Oficinas de leitura para crianças do bairro.");
 if (!(await visible(a.getByText(/Após a aprovação, a cidade, as redes sociais e a apresentação abaixo aparecem na casinha da ONG/), API_WAIT))) errors.push("applicant: automatic public presentation disclosure missing");
 await a.getByLabel("Sobre a organização *").fill("Atendemos crianças de 6 a 12 anos com reforço escolar, leitura e atividades culturais no contraturno escolar.");
+await a.getByLabel("Pessoas impactadas a cada R$ 100 doados *").fill("4");
 await click(a.getByRole("button", { name: "Crianças" }));
 await click(a.getByRole("button", { name: "Educação" }));
 await click(a.getByRole("button", { name: "Continuar" }));
@@ -674,6 +675,8 @@ if (lot?.ngo_id) {
   const { ngo } = await (await fetch(`${apiUrl}/ngos/${lot.ngo_id}`)).json();
   if (ngo?.summary !== "Oficinas de leitura para crianças do bairro." || ngo.socialLinks?.instagram !== "https://instagram.example/ong-teste")
     errors.push("public: approval did not publish the presentation and social link");
+  if (ngo?.impact?.peoplePer100Brl !== 4 || ngo.impact?.estimatedPeople !== 0)
+    errors.push("public: the approved NGO impact estimate is missing or counted an unconfirmed donation");
 }
 if (filesOn && !lot?.ngo_logo) errors.push(`public: lot ${lotValue} has no logo path`);
 // Close the applicant and admin pages first: three software-rendered WebGL canvases at once starve the

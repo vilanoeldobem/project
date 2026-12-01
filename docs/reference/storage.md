@@ -93,6 +93,7 @@ Regras: imutáveis depois de aplicadas no remoto; números sequenciais; nada de 
 | `tags` | TEXT (JSON) | v4; ids das áreas de atuação (DEC-028) |
 | `projects` | TEXT (JSON) | v4; `[{title, description}]`, até 20 |
 | `social_links` | TEXT (JSON) | v18; redes sociais fornecidas na candidatura e visíveis apenas ao responsável e à administração |
+| `people_per_100_brl` | INTEGER | v20, pessoas impactadas por R$ 100 doados. Registros anteriores podem ficar sem estimativa. |
 | `requested_lot_id` | TEXT FK → lots | v4; terreno pedido |
 | `review_note` | TEXT | v4; mensagem da administração à organização (ajustes ou rejeição) |
 

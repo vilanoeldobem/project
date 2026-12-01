@@ -12,14 +12,14 @@ import { SheetNotice } from "./sheet";
 
 /** Amounts from the API are integer cents. Every other current indicator is a count. */
 export function IndicatorCard({ indicator }: { indicator: Indicator }) {
-  const { key, label, value, note } = indicator;
+  const { key, label, value, note, detail } = indicator;
   let display = "—";
   if (value !== null) display = key === "confirmed_amount" ? formatBrl(value) : value.toLocaleString("pt-BR");
   return (
     <div className="sheet-card">
       <strong>{display}</strong>
       <span>{label}</span>
-      {value === null && <small>{note ?? "Depende de verificação."}</small>}
+      {value === null ? <small>{note ?? "Depende de verificação."}</small> : detail && <small>{detail}</small>}
     </div>
   );
 }

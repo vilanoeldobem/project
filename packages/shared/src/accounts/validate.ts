@@ -97,6 +97,7 @@ export type NgoSocialLinks = Partial<Record<keyof typeof NGO_SOCIAL_NETWORKS, st
 export interface NgoApplication extends NgoPresentation {
   socialLinks?: NgoSocialLinks;
   publishPresentationOnApproval?: true;
+  peoplePer100Brl?: number;
   // 1. Dados da organização
   name: string;
   cnpj: string; // digits only
@@ -222,7 +223,8 @@ export function validatePublicNgoProfile(raw: Record<string, unknown>): { value:
 
 export function validateApplication(
   input: Partial<NgoApplication> | Record<string, unknown>,
-  today: Date
+  today: Date,
+  requireImpact = false
 ): { value: NgoApplication; errors: Partial<Record<keyof NgoApplication, string>> } {
   const raw = input as Record<string, unknown>;
   const decl = (raw.declarations ?? {}) as Record<string, unknown>;
@@ -259,6 +261,11 @@ export function validateApplication(
   if (social.links) value.socialLinks = social.links;
   if (social.error) errors.socialLinks = social.error;
   if (raw.publishPresentationOnApproval === true) value.publishPresentationOnApproval = true;
+  if (requireImpact || raw.peoplePer100Brl !== undefined) {
+    const people = raw.peoplePer100Brl;
+    if (typeof people === "number" && Number.isSafeInteger(people) && people >= 0) value.peoplePer100Brl = people;
+    else errors.peoplePer100Brl = "Informe o número inteiro de pessoas impactadas a cada R$ 100 doados.";
+  }
   // An id of the plan in force (the square or a ring): never parsed, so a new ring needs no change here.
   if (!lotById(value.lotId)) errors.lotId = "Escolha um terreno disponível.";
   return { value, errors };
@@ -276,6 +283,7 @@ export const APPLICATION_STEP: Record<keyof NgoApplication, 1 | 2 | 3 | 4> = {
   fundsConfirmation: 2,
   summary: 3,
   description: 3,
+  peoplePer100Brl: 3,
   tags: 3,
   projects: 3,
   paymentMethod: 2,
