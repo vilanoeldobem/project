@@ -27,6 +27,7 @@ const ERROR_TEXT: Record<string, string> = {
   stale_revision: "A organização enviou uma nova versão enquanto esta tela estava aberta. Revise a versão atual.",
   lot_unavailable: "O terreno não está disponível. Confira a lista atualizada.",
   checks_required: "Marque as três verificações antes de aprovar.",
+  self_review: "Esta candidatura foi enviada pela sua conta. Peça a outro administrador para revisar.",
   donation_link_unchecked: "Confira o link de doação informado pela ONG antes de aprovar.",
   public_presentation_invalid: "Peça ajustes para a ONG corrigir os dados da apresentação.",
   files_disabled: "O envio de arquivos não está disponível agora.",

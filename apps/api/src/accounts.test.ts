@@ -130,6 +130,7 @@ it("uses links from the simulated staging mailbox for the game and dashboard thr
   expect(reviewer.id).toBe(operator.id);
   const application = await call("POST", "/ngo/application", { ...APP, accountId: returned.id }, returned.cookie, game);
   expect(application.body.application.status).toBe("submitted");
+  expect(application.body.email).toBe("accepted");
   const { id, revision } = application.body.application;
   expect((await call("GET", "/admin/applications", undefined, returned.cookie, dash)).status).toBe(403);
   const review = await call("POST", `/admin/applications/${id}/decision`, { action: "start_review", revision }, reviewer.cookie, dash);
@@ -138,6 +139,7 @@ it("uses links from the simulated staging mailbox for the game and dashboard thr
   const changes = await call("POST", decisionPath,
     { action: "request_changes", revision, note: "Detalhe as atividades da associação." }, reviewer.cookie, dash);
   expect(changes.body.application.status).toBe("changes_requested");
+  expect(changes.body.email).toBe("accepted");
   const publicLot = async () => (await call("GET", "/lots", undefined, undefined, game)).body.lots
     .find((item: { id: string }) => item.id === APP.lotId);
   expect((await publicLot()).ngo_id).toBeNull();
@@ -148,8 +150,46 @@ it("uses links from the simulated staging mailbox for the game and dashboard thr
   const approved = await call("POST", decisionPath,
     { action: "approve", revision: resubmitted.body.application.revision, checks: ALL_CHECKS }, reviewer.cookie, dash);
   expect(approved.body.application.status).toBe("published");
+  expect(approved.body.email).toBe("accepted");
+  const notices = inbox.filter(({ headers }) => headers.has("Idempotency-Key"));
+  expect(notices.map(({ body }) => body.subject)).toEqual([
+    "Recebemos sua candidatura de ONG", "A equipe da Vila pediu ajustes na candidatura",
+    "Recebemos a atualização da sua candidatura", "Sua candidatura de ONG foi aprovada",
+  ]);
+  expect(new Set(notices.map(({ headers }) => headers.get("Idempotency-Key"))).size).toBe(notices.length);
+  for (const { body } of notices) {
+    expect(body.to).toEqual(["ong_local@example.invalid"]);
+    expect(body.text).toContain(game);
+    expect(body.text).not.toContain("Detalhe as atividades");
+  }
   const lots = (await call("GET", "/lots", undefined, undefined, game)).body.lots;
   expect(lots.find((item: { id: string }) => item.id === APP.lotId)).toMatchObject({ state: "published", ngo_name: APP.name });
+});
+
+it("reports a refused cancellation email after keeping the decision, and retries a transient receipt safely", async () => {
+  const applicant = await signUp();
+  const reviewer = await signUp("admin_vila", "admin@example.com");
+  db.sql("UPDATE users SET role = 'admin' WHERE id = ?", reviewer.user.id);
+  env.RESEND_API_KEY = "test-only";
+  let attempts = 0;
+  const receipt = stubResend(() => ++attempts === 1 ? new Response(null, { status: 503 }) : Response.json({ id: "receipt" }));
+  const saved = await apply(applicant, APP);
+  expect(saved.body.email).toBe("accepted");
+  expect(receipt).toHaveLength(2);
+  expect(receipt[0].headers.get("Idempotency-Key")).toBeTruthy();
+  expect(receipt[0].headers.get("Idempotency-Key")).toBe(receipt[1].headers.get("Idempotency-Key"));
+  expect(receipt[0].body).toEqual(receipt[1].body);
+
+  const refusal = stubResend(() => Response.json({ name: "validation_error" }, { status: 403 }));
+  const id = saved.body.application.id;
+  const cancel = () => decide(id, { action: "reject", note: "Motivo fictício para consultar na candidatura." }, reviewer.cookie);
+  expect((await cancel()).body).toMatchObject({ application: { status: "rejected" }, email: "failed" });
+  expect(refusal).toHaveLength(1);
+  expect(refusal[0].body).toMatchObject({ to: ["ana@example.com"], subject: "Sua candidatura de ONG foi encerrada" });
+  expect(refusal[0].body.text).not.toContain("Motivo fictício");
+  expect((await cancel()).status).toBe(409);
+  expect(refusal).toHaveLength(1);
+  expect(db.sql("SELECT status FROM ngos WHERE id = ?", id)[0].status).toBe("rejected");
 });
 
 describe("feature flag and origin", () => {
@@ -781,6 +821,7 @@ describe("security review fixes (2026-11-11)", () => {
     const admin = await signUp("admin_vila", "admin@example.com");
     db.sql("UPDATE users SET role = 'admin' WHERE nickname = 'admin_vila'");
     const id = (await apply(admin, APP)).body.application.id;
+    expect((await call("GET", `/admin/applications/${id}`, undefined, admin.cookie)).body.ownApplication).toBe(true);
     expect((await decide(id, { action: "approve" }, admin.cookie)).body.error).toBe("self_review");
     for (const action of ["toString", "constructor", "__proto__", 1])
       expect((await decide(id, { action }, admin.cookie)).status).toBe(400);

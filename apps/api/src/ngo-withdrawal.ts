@@ -21,9 +21,11 @@
  * The audit detail carries ids and the revision, never the message.
  */
 import { stripUnseen } from "@vila/shared/accounts/moderation";
+import type { ApplicationEmailStatus } from "@vila/shared/accounts/contract";
 
 import { newId } from "./crypto";
 import { HttpError, json, NO_STORE, readJson } from "./http";
+import { notifyNgoApplicant } from "./mail";
 import { APPLICATION_QUERY, applicationView, PUBLICATION_PAUSED, type NgoRow } from "./ngo";
 import { assertAccount, assertStillAdmin, requireAdmin, STILL_ADMIN } from "./session";
 import type { Env } from "./api";
@@ -54,9 +56,9 @@ async function approvedNgo(db: D1Database, id: string, actor: string, revision: 
   return row;
 }
 
-async function publicationResult(db: D1Database, id: string) {
+async function publicationResult(db: D1Database, id: string, email?: ApplicationEmailStatus) {
   const after = await db.prepare(`${APPLICATION_QUERY} WHERE n.id = ?`).bind(id).first<NgoRow>();
-  return json({ application: applicationView(after!) }, { headers: NO_STORE });
+  return json({ application: applicationView(after!), ...(email ? { email } : {}) }, { headers: NO_STORE });
 }
 
 export async function withdrawNgo(request: Request, env: Env, id: string): Promise<Response> {
@@ -95,7 +97,7 @@ export async function withdrawNgo(request: Request, env: Env, id: string): Promi
     if (latest?.files_deleting) throw new HttpError(409, "account_deleting");
     throw new HttpError(409, "stale_revision");
   }
-  return publicationResult(db, id);
+  return publicationResult(db, id, await notifyNgoApplicant(env, id, row.name, "withdraw", token));
 }
 
 export async function setNgoPublication(request: Request, env: Env, id: string): Promise<Response> {

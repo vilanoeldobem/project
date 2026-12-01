@@ -94,6 +94,17 @@ beforeEach(async () => {
 afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("administrative NGO withdrawal", () => {
+  it("notifies the applicant about withdrawal without sending the private reason", async () => {
+    env.RESEND_API_KEY = "test-only";
+    const sent = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ id: "withdrawal-notice" }));
+    expect(await (await withdraw()).json()).toMatchObject({ application: { status: "withdrawn" }, email: "accepted" });
+    expect(sent).toHaveBeenCalledTimes(1);
+    const [, call] = sent.mock.calls[0];
+    const email = JSON.parse(String(call?.body));
+    expect(email).toMatchObject({ to: ["owner@example.test"], subject: "Sua ONG foi retirada da Vila" });
+    expect(email.text).not.toContain(REASON);
+  });
+
   it("releases the lot and hides public content while preserving private evidence, review and progress", async () => {
     const progress = db.sql("SELECT * FROM progress_events"), photo = db.sql("SELECT * FROM ngo_photos"), files = db.sql("SELECT * FROM ngo_files");
     for (const path of [`/ngos/${NGO}`, `/ngos/${NGO}/logo`, `/ngos/${NGO}/photos/${PHOTO}`]) expect((await publicGet(path)).status).toBe(200);

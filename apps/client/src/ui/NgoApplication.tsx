@@ -370,20 +370,22 @@ function Wizard({ initial, saved, socialContractUploads, hasContract, onDone, on
     const owner = useAccount.getState().user?.id;
     try {
       if (!owner || useAccount.getState().user?.id !== owner) throw new ApiError(409, "account_changed");
-      const { application, files } = await api.submitApplication(value, saved?.revision ?? 0, saved?.id ?? null);
+      const { application, files, email } = await api.submitApplication(value, saved?.revision ?? 0, saved?.id ?? null);
       if (!application) throw new ApiError(0, "network");
+      const tell = (message: string) => useVila.getState().notify(
+        email === "failed" || email === "no_recipient" ? `${message} O aviso por e-mail não pôde ser enviado.` : message);
       if (contractFile) {
         try {
           const sent = await api.uploadFile("social_contract", contractFile.type, contractFile.bytes, owner, application.id);
-          useVila.getState().notify("Candidatura e contrato social enviados.");
+          tell("Candidatura e contrato social enviados.");
           onDone({ ...application, revision: sent.revision }, [...(files ?? []), sent.file]);
         } catch {
-          useVila.getState().notify("Candidatura enviada. Confira o contrato social na seção de arquivos.");
+          tell("Candidatura enviada. Confira o contrato social na seção de arquivos.");
           onDone(application, files ?? []);
         }
         return;
       }
-      useVila.getState().notify("Candidatura enviada! A administração da Vila vai analisar.");
+      tell("Candidatura enviada! A administração da Vila vai analisar.");
       onDone(application, files ?? []);
     } catch (e) {
       if (e instanceof ApiError && (e.status === 0 || e.status >= 500 ||

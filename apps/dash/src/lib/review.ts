@@ -1,12 +1,12 @@
 /** Sending an admin decision, a withdrawal or a logo removal about the version of an application that is on screen (DEC-037). */
-import type { ApplicationDetail, ApplicationStatus, EligibilityChecks, NgoPublicationAction, ReviewAction } from "@vila/shared/accounts/contract";
+import type { ApplicationDetail, ApplicationEmailStatus, ApplicationStatus, EligibilityChecks, NgoPublicationAction, ReviewAction } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 
 import type { Api } from "./api";
 
 export type DecisionResult =
   /** Recorded as `status`. `detail` is the application re-read, or the copy on screen with the new state if that read failed. */
-  | { ok: true; status: ApplicationStatus; detail: ApplicationDetail }
+  | { ok: true; status: ApplicationStatus; detail: ApplicationDetail; email?: ApplicationEmailStatus }
   /**
    * Refused. `stale` means the application changed while the screen was open (resubmitted, or a file was sent
    * or removed: both bump the revision); `detail` is then the current version, files included, to review again.
@@ -22,9 +22,9 @@ export async function sendDecision(
   checks: EligibilityChecks
 ): Promise<DecisionResult> {
   try {
-    const { application } = await api.adminDecide(id, action, d.application.revision, note || undefined, action === "approve" ? checks : undefined);
+    const { application, email } = await api.adminDecide(id, action, d.application.revision, note || undefined, action === "approve" ? checks : undefined);
     // The decision is recorded: show it even if re-reading the history fails (it is only stale then).
-    return { ok: true, status: application.status, detail: await api.adminGet(id).catch(() => ({ ...d, application })) };
+    return { ok: true, status: application.status, detail: await api.adminGet(id).catch(() => ({ ...d, application })), ...(email ? { email } : {}) };
   } catch (error) {
     const stale = ["stale_revision", "account_deleting"].includes((error as { code?: string }).code ?? "");
     return { ok: false, error, stale, detail: stale ? await api.adminGet(id).catch(() => d) : d };
@@ -64,11 +64,11 @@ async function sendPublicationChange(
   api: Pick<Api, "adminGet">,
   id: string,
   d: ApplicationDetail,
-  change: () => Promise<{ application: ApplicationDetail["application"] }>,
+  change: () => Promise<{ application: ApplicationDetail["application"]; email?: ApplicationEmailStatus }>,
 ): Promise<DecisionResult> {
   try {
-    const { application } = await change();
-    return { ok: true, status: application.status, detail: await api.adminGet(id).catch(() => ({ ...d, application })) };
+    const { application, email } = await change();
+    return { ok: true, status: application.status, detail: await api.adminGet(id).catch(() => ({ ...d, application })), ...(email ? { email } : {}) };
   } catch (error) {
     const stale = PUBLICATION_STALE.includes((error as { code?: string }).code ?? "");
     return { ok: false, error, stale, detail: stale ? await api.adminGet(id).catch(() => d) : d };

@@ -355,7 +355,7 @@ está a partir do relógio sincronizado e da semente do mundo, que já tinha.
 | `crypto.ts` | UUID, token aleatório (256 bits por padrão; 192 bits em 32 caracteres para o bilhete de moderação), SHA-256 |
 | `auth.ts` | Cadastro (P13), link mágico (OQ-03), verificação, logout, `GET`/`DELETE /me`. O link abre o jogo, ou o painel quando o pedido vem exatamente de `DASH_ORIGIN` (IMPL-0015) |
 | `session.ts` | Cookie `__Host-vila_session`, usuário atual, `requireUser` / `requireAdmin`. `requireUser` recusa a sessão de conta bloqueada (`403 session_blocked`); `requireSession` é só para o que a pessoa bloqueada mantém: `GET /me`, sair e excluir a conta (IMPL-0021) |
-| `mail.ts` | Mensagem do link (pt-BR, texto e HTML) e envio pela API do Resend (segredo `RESEND_API_KEY`, IMPL-0012); `devLink` só em desenvolvimento e teste |
+| `mail.ts` | Links de acesso e avisos de candidatura pelo Resend (pt-BR, texto e HTML, segredo `RESEND_API_KEY`); `devLink` só em desenvolvimento e teste |
 | `progress.ts` | XP no servidor (P14, DEC-042): eventos idempotentes e repetição com `applyEvent` compartilhado; whitelist das quatro missões e das quests, sempre ligada (IMPL-0037); evento de quest gravado só quando é transição válida (IMPL-0013) |
 | `ngo.ts` | Candidatura de ONG (P12, DEC-015): validação, reserva do terreno, reenvio |
 | `files.ts` | Arquivos da candidatura no R2 ([IMPL-0017](../decisions/0017-ngo-files-r2.md), PROPOSTA, bandeira `NGO_FILES_ENABLED`): envio com conferência do conteúdo, leitura por quem enviou e por admins (auditada), logo público da ONG publicada; `media_upload_intents` rastreia envio/limpeza, recuperável por responsável/admin em `files/recover`, inclusive com envio desligado; exclusão de conta inclui intenções |
@@ -520,8 +520,8 @@ publica `Link` com `describedby` para o sitemap e `alternate` para o Markdown na
 | api | `vars.GAME_ORIGIN` | `https://play.vilanoeldobem.com.br` | Base dos links de acesso |
 | api | `vars.DASH_ORIGIN` | `https://dash.vilanoeldobem.com.br` | Base do link quando o pedido vem exatamente desta origem (IMPL-0015) |
 | api | `vars.ACCOUNTS_ENABLED` | `"false"` | Contas desligadas até a revisão LGPD / ECA Digital (IMPL-0011) |
-| api | `vars.MAIL_FROM` | `acesso@vilanoeldobem.com.br` | Remetente do link de acesso |
-| api | segredo `RESEND_API_KEY` | fora do `wrangler.jsonc` (`wrangler secret put`) | Chave do Resend (só o link de acesso, IMPL-0012) |
+| api | `vars.MAIL_FROM` | `acesso@vilanoeldobem.com.br` | Remetente do link de acesso e dos avisos de candidatura |
+| api | segredo `RESEND_API_KEY` | fora do `wrangler.jsonc` (`wrangler secret put`) | Chave do Resend para mensagens transacionais |
 | api | `ratelimits` | `AUTH_LIMITER`, 10 requisições / 60 s | Limite por IP em `/auth/*` (IP não gravado) |
 | api | `ratelimits` | `FILE_LIMITER`, 20 requisições / 60 s | Limite por conta no envio de arquivos (IMPL-0017) |
 | api | `ratelimits` | `MODERATION_LIMITER`, 60 requisições / 60 s | Limite de `POST /moderation/consume` por endereço de quem chama; as chamadas pelo binding de serviço não têm endereço e são contadas por sala, só quando o bilhete foi emitido (IMPL-0021) |

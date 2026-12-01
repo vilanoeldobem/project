@@ -411,8 +411,8 @@ bytes já pode ter sido apagada. O cliente relê esse estado depois de uma falha
 ### E-mail (Resend, IMPL-0012)
 
 `apps/api/src/mail.ts`. `POST https://api.resend.com/emails` com o segredo `RESEND_API_KEY`, remetente `MAIL_FROM`
-(`acesso@vilanoeldobem.com.br`, nome "Vila Noel do Bem"), limite de 8 s. Uma única mensagem: o link de acesso, em
-pt-BR, texto e HTML, sem rastreio nem marketing.
+(`acesso@vilanoeldobem.com.br`, nome "Vila Noel do Bem"). O link de acesso tem limite de 8 s. As mensagens são em
+pt-BR e incluem versões em texto e HTML.
 
 | Situação | Resultado |
 |---|---|
@@ -423,6 +423,15 @@ pt-BR, texto e HTML, sem rastreio nem marketing.
 | Qualquer outro ambiente sem chave | `503 mail_unavailable` (nunca devolve o link) |
 
 O log nunca traz endereço, link, chave nem a mensagem de erro do Resend.
+
+A API avisa a conta responsável pelo envio e reenvio da candidatura, pelo pedido de ajustes, pela aprovação,
+pelo encerramento na análise e pela retirada da Vila. O aviso identifica a organização e orienta o responsável
+a abrir **Minhas ONGs**. O parecer e o motivo ficam na candidatura.
+
+O aviso é disparado depois de registrar a mudança. As respostas dessas ações podem trazer `email: "accepted"`
+(aceito pelo Resend), `"failed"` ou `"no_recipient"` (sem conta responsável com e-mail confirmado). Uma falha
+temporária de rede ou do provedor tem uma nova tentativa com a mesma chave de idempotência. A Dash exibe o
+resultado do envio separadamente da decisão registrada.
 
 Uma falha no envio pode ocorrer depois da criação da conta. Ao receber `503 mail_unavailable` no
 cadastro, o jogo abre a entrada por e-mail com o endereço preenchido para pedir outro link por
@@ -542,6 +551,9 @@ efetivo é `withdrawn` e há `withdrawal: {reason, at}`: `reason` é a mensagem 
 organização, vista só pelo responsável e pelos admins. A mensagem anterior da análise (`reviewNote`) é preservada.
 A lista administrativa mostra o status, não a mensagem. Uma casa despublicada com terreno reservado usa o status
 `unpublished`.
+
+No detalhe administrativo, `ownApplication: true` informa que a conta atual enviou aquela candidatura e
+precisa de outro administrador para registrar uma decisão.
 
 Regras do envio:
 
@@ -825,7 +837,7 @@ quando a ONG volta à Vila. O histórico da candidatura conserva a retirada e re
 **`reason` é a mensagem para a organização**, não uma anotação interna: de 10 a 1000 caracteres (pontos de código
 Unicode, depois de aparar espaços, sem NUL), entregue **como foi escrita** ao responsável em
 `GET /ngo/application` (`withdrawal.reason`) e mostrada no detalhe administrativo. Não aparece na lista, na
-auditoria nem em resposta pública. Não há envio de e-mail.
+auditoria nem em resposta pública. O responsável recebe um aviso para consultar a mensagem na candidatura.
 
 O que acontece, em uma transação D1 (registro, revisão, terrenos e auditoria; só o pedido vencedor escreve):
 

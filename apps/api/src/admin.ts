@@ -26,6 +26,7 @@ import { newId } from "./crypto";
 import { readNgoPayment } from "./donations";
 import { socialContractBucket } from "./files";
 import { HttpError, json, NO_STORE, readJson } from "./http";
+import { notifyNgoApplicant } from "./mail";
 import { APPLICATION_QUERY, applicationSnapshot, applicationView, privateApplicationView, PUBLICATION_PAUSED, type NgoRow } from "./ngo";
 import { requireAdmin } from "./session";
 import type { Env } from "./api";
@@ -86,7 +87,7 @@ export async function listAdminLots(request: Request, env: Env): Promise<Respons
 }
 
 export async function getApplicationAdmin(request: Request, env: Env, id: string): Promise<Response> {
-  await requireAdmin(request, env);
+  const admin = await requireAdmin(request, env);
   const db = env.DB!;
   const { row, files } = await applicationSnapshot(env, id);
   if (!row) throw new HttpError(404, "not_found");
@@ -101,6 +102,7 @@ export async function getApplicationAdmin(request: Request, env: Env, id: string
     .all();
   return json({
     application: await privateApplicationView(env, row), applicant, history: results, files,
+    ...(row.applicant_id === admin.id ? { ownApplication: true } : {}),
     ...(socialContractBucket(env) ? { socialContractUploads: true } : {}),
   }, { headers: NO_STORE });
 }
@@ -182,5 +184,6 @@ export async function decide(request: Request, env: Env, id: string): Promise<Re
     throw new HttpError(409, approvedLink || (latest && latest.revision !== row.revision) ? "stale_revision" : "bad_transition");
   }
   const after = await db.prepare(`${APPLICATION_QUERY} WHERE n.id = ?`).bind(id).first<NgoRow>();
-  return json({ application: applicationView(after!) }, { headers: NO_STORE });
+  const email = action === "start_review" ? undefined : await notifyNgoApplicant(env, id, row.name, action, token);
+  return json({ application: applicationView(after!), ...(email ? { email } : {}) }, { headers: NO_STORE });
 }
