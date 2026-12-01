@@ -519,7 +519,7 @@ for (const [width, height, scheme] of [
       ]),
     `copy: FAQ ${JSON.stringify(copy.faq)}`,
   );
-  check(!!copy.status?.includes("As doações pela Vila ainda não estão disponíveis."), `copy: donation status ${copy.status}`);
+  check(!!copy.status?.includes("As doações pela Vila já estão disponíveis."), `copy: donation status ${copy.status}`);
   check(
     !!copy.note?.includes("O cadastro e o formulário de candidatura ainda não estão abertos na versão pública."),
     `copy: application note ${copy.note}`,

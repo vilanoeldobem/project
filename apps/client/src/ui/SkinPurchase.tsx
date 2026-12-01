@@ -1,5 +1,5 @@
 /**
- * Real Pix checkout for one full-body skin (IMPL-0038). The provider confirms the payment; nothing here marks a
+ * Real Pix checkout for one full-body skin (IMPL-0040). The provider confirms the payment; nothing here marks a
  * skin as owned. A sandbox charge may be simulated only with the API's `devMode` (never in production).
  */
 import { useEffect, useRef, useState } from "react";

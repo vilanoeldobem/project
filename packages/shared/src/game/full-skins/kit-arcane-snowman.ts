@@ -1,4 +1,4 @@
-/** Full-body skin: Golem de Neve Arcano (IMPL-0038). */
+/** Full-body skin: Golem de Neve Arcano (IMPL-0040). */
 import { PALETTE as P } from "../world";
 import { dedupe, ellipsoid, headBlock, paint, type V } from "./build";
 import { S } from "./palette";

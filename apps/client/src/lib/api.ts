@@ -163,7 +163,7 @@ export const simulatePixDonation = (id: string) => postJson<{ donation: Donation
 export const recordDonationRedirect = (ngoId: string) => postJson<{ url: string; tracked: boolean; titleCredit: "none" }>("/donations/redirect", { ngoId });
 export const fetchMyTitle = () => getJson<MyTitle>("/donations/my-title", "include");
 
-/* --------------------------------------------------------------- full-body skins (IMPL-0038) */
+/* --------------------------------------------------------------- full-body skins (IMPL-0040) */
 
 export interface SkinSummary {
   id: string;

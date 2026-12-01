@@ -17,6 +17,7 @@
  */
 import { EMPTY_PROGRESS, type Progress } from "@vila/shared/game/progress";
 import { applyEventIn, catalogFor, STORY_CATALOG } from "@vila/shared/game/quests-v2/catalog";
+import { MINIGAME_EVENT_IDS, isMinigamePlayMission, minigameMissionEvents } from "@vila/shared/game/quests-v2/minigames";
 import type { StoryCatalog } from "@vila/shared/game/quests-v2/types";
 import { QUESTS } from "@vila/shared/game/quests";
 import { GIFTS, LOTS } from "@vila/shared/game/world";
@@ -28,11 +29,15 @@ import type { Env } from "./api";
 
 /** The event ids the client can produce for each mission or quest. */
 export function knownEventsFor(catalog: StoryCatalog): Record<string, ReadonlySet<string>> {
+  const play = new Set<string>(MINIGAME_EVENT_IDS);
   return {
     "explore-gifts": new Set(GIFTS.map((g) => g.id)),
-    "play-memory": new Set(["win"]),
+    "play-memory": play,
     "causes-visit-lot": new Set(LOTS.map((l) => l.id)),
     "causes-global-donation": new Set(["panel"]),
+    // First win, plus the per-difficulty events recorded after it (mastery), never a new XP grant.
+    // A mastery mission accepts only its own difficulty.
+    ...Object.fromEntries(catalog.quickMissions.filter((m) => isMinigamePlayMission(m.id)).map((m) => [m.id, minigameMissionEvents(m.id) ?? play])),
     ...Object.fromEntries(catalog.quests.map((q) => [q.id, new Set(["accept", "turn-in", ...q.objectiveEventIds])])),
   };
 }

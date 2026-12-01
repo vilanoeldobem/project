@@ -24,10 +24,11 @@ import * as B08 from "./quests-v2/books/book-08";
 import * as B09 from "./quests-v2/books/book-09";
 import * as B10 from "./quests-v2/books/book-10";
 import type { StoryCatalog } from "./quests-v2/types";
+import { MINIGAME_COSMETICS } from "./cosmetics-minigames";
 
 const BOOKS = [B00, B01, B02, B03, B04, B05, B06, B07, B08, B09, B10] as const;
 
-export const COSMETICS_V2: Cosmetic[] = [...COSMETICS_V1, ...BOOKS.flatMap((book) => book.COSMETICS)];
+export const COSMETICS_V2: Cosmetic[] = [...COSMETICS_V1, ...BOOKS.flatMap((book) => book.COSMETICS), ...MINIGAME_COSMETICS];
 
 export function isUnlockedIn(catalog: readonly Cosmetic[], c: Cosmetic, p: Progress): boolean {
   if (!catalog.includes(c) || c.unlock.kind === "paid") return false;

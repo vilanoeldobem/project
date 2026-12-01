@@ -1061,7 +1061,7 @@ describe("what the screens print", () => {
   });
 });
 
-describe("skins admin API (IMPL-0038)", () => {
+describe("skins admin API (IMPL-0040)", () => {
   const SKIN: import("./api").AdminSkin = {
     id: "00000000-0000-4000-8000-000000000101",
     slug: "full_royal_elf",

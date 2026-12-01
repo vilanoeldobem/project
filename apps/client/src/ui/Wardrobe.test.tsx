@@ -75,7 +75,7 @@ describe("the wardrobe (P08)", () => {
   });
 });
 
-describe("the full-body skin shelf (IMPL-0038)", () => {
+describe("the full-body skin shelf (IMPL-0040)", () => {
   it("shows the five premium cards with prices and keeps the ten-slot paid layers hidden", () => {
     // renderToStaticMarkup uses zustand's initial snapshot; mutate it for this SSR-only check.
     const account = useAccount.getInitialState();

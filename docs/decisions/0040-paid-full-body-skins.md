@@ -1,4 +1,4 @@
-# IMPL-0038: skins completas pagas — catálogo próprio, Pix pela AbacatePay e direito no servidor
+# IMPL-0040: skins completas pagas — catálogo próprio, Pix pela AbacatePay e direito no servidor
 
 **Status:** Aprovada pelo responsável pelo produto em 2026-11-30; implementação em andamento.
 **Data:** 2026-11-30

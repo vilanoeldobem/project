@@ -1,4 +1,4 @@
-/** Per-skin particles and ground trail (IMPL-0038): one aura cloud and one short trail, no per-particle CPU work. */
+/** Per-skin particles and ground trail (IMPL-0040): one aura cloud and one short trail, no per-particle CPU work. */
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, Points, PointsMaterial } from "three";

@@ -1,5 +1,5 @@
 /**
- * Orthographic painter for a full-body skin (IMPL-0038), without three.js: the dashboard projects the same voxel
+ * Orthographic painter for a full-body skin (IMPL-0040), without three.js: the dashboard projects the same voxel
  * definition the game meshes and draws the visible cube faces back-to-front on a 2D canvas. Pure and deterministic:
  * the same definition and angles always give the same faces.
  */

@@ -1,6 +1,6 @@
 /**
  * The P08 provador and inventory: ten categories, a live portrait, the free items the visitor owns and the paid
- * full-body skin shelf with its real Pix checkout (IMPL-0038). The ten-slot paid layers remain hidden: they are
+ * full-body skin shelf with its real Pix checkout (IMPL-0040). The ten-slot paid layers remain hidden: they are
  * never equipped and "Ver compra" still says the purchase is unavailable (D21/PEN-022). No price, no currency
  * and no timer for those layers; the only price is the one on the full-body shelf.
  */
@@ -47,7 +47,7 @@ const ICONS: Record<Slot, string> = {
 
 /**
  * The ten-slot paid previews stay hidden: what may be shown about those layers to an audience that likely includes
- * minors is PEN-022, still open (D21/PEN-022). The full-body skin shelf sells separately (IMPL-0038); the catalogue
+ * minors is PEN-022, still open (D21/PEN-022). The full-body skin shelf sells separately (IMPL-0040); the catalogue
  * keeps the paid layer entries, and turning this on shows their cards, "Ver compra" and the unavailable note.
  */
 export const SHOW_PAID_PREVIEWS = false;

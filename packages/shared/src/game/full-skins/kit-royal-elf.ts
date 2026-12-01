@@ -1,4 +1,4 @@
-/** Full-body skin: Elfo Real da Oficina (IMPL-0038). */
+/** Full-body skin: Elfo Real da Oficina (IMPL-0040). */
 import { PALETTE as P } from "../world";
 import { armBlock, dedupe, ears, face, headBlock, legBlock, paint, type V } from "./build";
 import { S } from "./palette";

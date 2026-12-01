@@ -74,7 +74,7 @@ export interface Remote {
   speed: number;
   /** Walk-cycle phase, advanced by the distance walked on screen. */
   walk: number;
-  /** Cosmetic look (IMPL-0010), full-body skin (IMPL-0038) and their key for grouping merged draws. */
+  /** Cosmetic look (IMPL-0010), full-body skin (IMPL-0040) and their key for grouping merged draws. */
   look: Look;
   skin: FullSkinRef | null;
   lookKey: string;

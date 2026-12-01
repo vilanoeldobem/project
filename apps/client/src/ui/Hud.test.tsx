@@ -305,6 +305,14 @@ describe("the one contextual action, for the places of the expanded village too 
     expect(opened({ kind: "npc", npcId: "storyteller" })).toEqual({ kind: "npc", npcId: "storyteller" });
   });
 
+  it("opens a game from a village anchor with no quest link", async () => {
+    const { activate, useVila } = await load();
+    activate({ kind: "minigame", gameId: "lago-dos-reflexos" });
+    expect(useVila.getState().panel).toEqual({ kind: "story-game", gameId: "lago-dos-reflexos" });
+    activate({ kind: "minigame", gameId: "jogo-da-memoria" });
+    expect(useVila.getState().panel).toEqual({ kind: "memory" });
+  });
+
   it("opens the story game or the memory panel from a story minigame target", async () => {
     const { activate, useVila } = await load();
     activate({ kind: "quest", interactionId: "play-treno-na-neve" });

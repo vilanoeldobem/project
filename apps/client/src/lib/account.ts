@@ -140,7 +140,7 @@ interface AccountState {
   presenceModeration: boolean;
   /** Donations turned on by the API (`/config`, IMPL-0023, PROPOSTA); the donation panels stay disabled when false. */
   donations: boolean;
-  /** Full-body skin catalogue and paid checkout (`/config`, IMPL-0038). */
+  /** Full-body skin catalogue and paid checkout (`/config`, IMPL-0040). */
   skins: boolean;
   skinPurchases: boolean;
   user: Me | null;

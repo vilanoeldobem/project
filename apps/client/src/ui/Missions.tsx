@@ -12,6 +12,7 @@ import {
   V1_CATALOG,
 } from "@vila/shared/game/quests-v2/catalog";
 import { milestoneProgressIn, milestoneStateIn, type Counters } from "@vila/shared/game/quests-v2/milestones";
+import { minigameCounters } from "@vila/shared/game/quests-v2/minigames";
 import type { CatalogQuest, StoryCatalog, StoryWorld } from "@vila/shared/game/quests-v2/types";
 import { V1_WORLD } from "@vila/shared/game/quests-v2/world";
 import { useVila } from "../game/store";
@@ -190,7 +191,9 @@ export function Missions({
         </ul>
       </SheetSection>
 
-      {showStories && <QuestBook progress={p} lots={lots} catalog={catalog} world={world} counters={counters} />}
+      {showStories && (
+        <QuestBook progress={p} lots={lots} catalog={catalog} world={world} counters={{ ...minigameCounters(p), ...counters }} />
+      )}
       <section className="sheet-card">
         <h3>Aparência e badges</h3>
         <div className="actions">

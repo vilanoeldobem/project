@@ -218,7 +218,7 @@ describe("removal request (PROPOSTA, IMPL-0021)", () => {
   });
 });
 
-describe("full-body skin messages (IMPL-0038)", () => {
+describe("full-body skin messages (IMPL-0040)", () => {
   it("round-trips a skin reference, a clear and the welcome capability", async () => {
     const { encodeFullSkin, SKIN_CAP } = await import("./protocol");
     const skin = { slug: "full_royal_elf", hash: "native" };

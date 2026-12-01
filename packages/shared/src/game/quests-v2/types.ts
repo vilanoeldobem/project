@@ -47,7 +47,8 @@ export type WorldStateId =
 export type CounterKey =
   | "missions" | "trades" | "houses" | "memory-wins" | "letters" | "bells" | "trails" | "lanterns"
   | "departures" | "threads" | "mornings" | "dew-footprints" | "bridges" | "echoes" | "summers"
-  | "seasons" | "foundations" | "origins" | "hours" | "vigils";
+  | "seasons" | "foundations" | "origins" | "hours" | "vigils"
+  | "minigame-wins" | "minigame-challenge-wins";
 export type Reward = { kind: "cosmetic"; cosmeticId: string } | null;
 
 /**
@@ -84,7 +85,8 @@ export interface Milestone {
   threshold: number;
   xp: number;
   reward: Reward;
-  region: RegionId;
+  /** A book region, or null for a village-wide minigame milestone. */
+  region: RegionId | null;
 }
 
 export interface ManifestEntry {

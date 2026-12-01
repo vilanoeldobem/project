@@ -1,5 +1,5 @@
 /**
- * Full-body skins in the backoffice (IMPL-0038). Flat HTML like the other admin screens: the catalogue with its
+ * Full-body skins in the backoffice (IMPL-0040). Flat HTML like the other admin screens: the catalogue with its
  * prices and counts, the edit form of one row, an upload form that always creates an inactive draft, the preview
  * of the uploaded definition, and the read-only list of purchases for reconciliation.
  *

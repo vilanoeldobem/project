@@ -1,5 +1,5 @@
 /**
- * Preview of a full-body skin (IMPL-0038): a 2D canvas painted from `projectSkin`, with no three.js and no CSP
+ * Preview of a full-body skin (IMPL-0040): a 2D canvas painted from `projectSkin`, with no three.js and no CSP
  * change. It auto-rotates unless the person prefers reduced motion; dragging turns yaw and pitch.
  */
 import { useEffect, useRef, useState } from "react";

@@ -261,7 +261,7 @@ for (const [name, viewport] of [
       await page.keyboard.press("Escape");
     }
 
-    // Full-body skins (IMPL-0038): the appearance sheet, not a shop, sells the five premium characters.
+    // Full-body skins (IMPL-0040): the appearance sheet, not a shop, sells the five premium characters.
     await page.getByRole("button", { name: "Abrir aparência" }).first().dispatchEvent("click");
     const panel = page.getByRole("dialog", { name: "Aparência do personagem" });
     await panel.getByRole("tab", { name: "Visuais", exact: true }).click();

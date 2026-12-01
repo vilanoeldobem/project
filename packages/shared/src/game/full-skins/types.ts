@@ -1,5 +1,5 @@
 /**
- * Full-body character skins (IMPL-0038): a six-segment articulated rig with up to three animated attachments.
+ * Full-body character skins (IMPL-0040): a six-segment articulated rig with up to three animated attachments.
  * Pure data only, shared by the game, the API and the dashboard. The client meshes it; the server validates it.
  */
 import { countSkinFaces } from "./faces";

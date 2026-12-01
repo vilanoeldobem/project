@@ -46,7 +46,7 @@ export interface Config {
   moderation?: Partial<ModerationConfig>;
   /** Donations and the AbacatePay reconciliation (IMPL-0023, PROPOSTA); absent on an older API (= off). */
   donations?: boolean;
-  /** Premium full-body skins and their Pix checkout (IMPL-0038); absent on an older API (= off). */
+  /** Premium full-body skins and their Pix checkout (IMPL-0040); absent on an older API (= off). */
   skins?: boolean;
   skinPurchases?: boolean;
   [flag: string]: unknown;
@@ -122,7 +122,7 @@ export interface Page<T> {
   next: string | null;
 }
 
-/** A skin as the admin routes return it (IMPL-0038): a row plus its purchase and entitlement counts. */
+/** A skin as the admin routes return it (IMPL-0040): a row plus its purchase and entitlement counts. */
 export interface AdminSkin {
   id: string;
   slug: string;
@@ -243,7 +243,7 @@ export function createApi(base: string, fetcher: typeof fetch = fetch, onError: 
     registerExternalProof: (body: { accountId: string; ngoId: string; amountCents: number; proofReference: string; note?: string }) =>
       call<{ donation: DonationRow }>("POST", "/admin/donations/external-proof", body),
     config: () => call<Config>("GET", "/config"),
-    /** Admin catalogue of full-body skins (IMPL-0038), with purchase and entitlement counts. */
+    /** Admin catalogue of full-body skins (IMPL-0040), with purchase and entitlement counts. */
     adminSkins: () => call<{ skins: AdminSkin[] }>("GET", "/admin/skins"),
     /** The normalized definition to preview; native skins are rendered from `NATIVE_FULL_SKINS` here instead. */
     adminSkinPreview: async (id: string) => call<{ skin: AdminSkin; definition: FullSkinDefinition | null }>("GET", `/admin/skins/${segment(id)}/preview`),

@@ -1,8 +1,10 @@
 /**
- * Canonical story index (PROPOSTA; 484 entries). Generated from the slice tables in docs/prompts and
+ * Canonical story index (PROPOSTA; 502 entries: the 484 story entries plus 14 minigame play missions and 4
+ * minigame mastery milestones). Generated from the slice tables in docs/prompts and
  * then committed as data: the book slices read it and never edit it. `status` stays `pending` until the
  * integration slice audits the whole saga. The runtime catalog is the implemented subset (see catalog.ts).
  */
+import { MINIGAME_MILESTONES, MINIGAME_PLAY_MISSIONS } from "./minigames";
 import type { ManifestEntry } from "./types";
 
 export const MANIFEST: readonly ManifestEntry[] = [
@@ -490,6 +492,9 @@ export const MANIFEST: readonly ManifestEntry[] = [
   { id: "play-memory", kind: "quick", book: 0, region: null, xp: 40, prerequisiteIds: [], status: "pending" },
   { id: "causes-visit-lot", kind: "quick", book: 0, region: null, xp: 20, prerequisiteIds: [], status: "pending" },
   { id: "causes-global-donation", kind: "quick", book: 0, region: null, xp: 20, prerequisiteIds: [], status: "pending" },
+  // Minigame play XP and mastery (IMPL-0038): one quick mission per first win and four village-wide milestones.
+  ...MINIGAME_PLAY_MISSIONS.map((mission): ManifestEntry => ({ id: mission.id, kind: "quick", book: 0, region: null, xp: mission.xp, prerequisiteIds: [], status: "pending" })),
+  ...MINIGAME_MILESTONES.map((milestone): ManifestEntry => ({ id: milestone.id, kind: "milestone", book: 0, region: null, xp: milestone.xp, prerequisiteIds: [], status: "pending" })),
 ];
 
 export const MANIFEST_BY_ID: ReadonlyMap<string, ManifestEntry> = new Map(MANIFEST.map((entry) => [entry.id, entry]));

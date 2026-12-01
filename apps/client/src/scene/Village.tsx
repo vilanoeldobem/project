@@ -34,6 +34,7 @@ import { type CasterPart, modelExtent, partAt } from "./shadowCasters";
 import { bandstand, billboardFrame, dressingItems, fountain, LAWN_SIGN_VOXEL, lawnSign, outdoorFrame, residence, screenFrame } from "./villageModels";
 import { joinLitRoles, type MergeItem, MergedVoxels, mergeVoxelModels } from "./Voxels";
 import { StoryProps } from "./StoryProps";
+import { MinigamePlaces } from "./MinigamePlaces";
 
 const nearest = <T extends { x: number; z: number }>(list: readonly T[], x: number, z: number): T =>
   list.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
@@ -306,6 +307,7 @@ export function Rings({ story = false }: { story?: boolean }) {
           <Label y={site.kind ? (CIVIC[site.kind].screen ?? 8) + (CIVIC[site.kind].screen ? 6.5 : 2.5) : 9} text={siteCopy(site).name} x={site.centre.x} z={site.centre.z} />
         </group>
       ))}
+      <MinigamePlaces />
       {story && <StoryProps />}
     </>
   );

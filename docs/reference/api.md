@@ -26,7 +26,7 @@ Rotas de conta (`/auth/*`, `/me`, `/progress*`, `/ngo/*`, `/admin/*`,
 [IMPL-0011](../decisions/0011-accounts-magic-link-ngo-review.md)) aceitam também `POST` e `DELETE` (e `PATCH` nas
 rotas administrativas de skin) e só existem com a bandeira `ACCOUNTS_ENABLED` ligada ([§ Contas](#contas-impl-0011)).
 Com `SKINS_ENABLED`, o catálogo público
-`GET /skins` e o asset `GET /skins/:slug/asset` são rotas públicas de leitura (IMPL-0038). Uma rota não é para
+`GET /skins` e o asset `GET /skins/:slug/asset` são rotas públicas de leitura (IMPL-0040). Uma rota não é para
 navegadores: `POST /moderation/consume`, chamada pelo servidor de tempo real
 ([§ Remover um visitante de uma sala](#remover-um-visitante-de-uma-sala-impl-0021-proposta)).
 
@@ -161,7 +161,7 @@ asset e — quando as contas estão ligadas — `/me/skins` e `/admin/skins` res
 contas desligadas, essas duas rotas respondem antes `accounts_disabled`.
 `skinPurchases` é `true` só com `SKINS_ENABLED = "true"` **e** `SKIN_PURCHASES_ENABLED = "true"`;
 não desconta as contas. O jogo só monta a prateleira de skins completas e o checkout quando `accounts`, `skins` e
-`skinPurchases` estão ligados ([IMPL-0038](../decisions/0038-paid-full-body-skins.md)).
+`skinPurchases` estão ligados ([IMPL-0040](../decisions/0040-paid-full-body-skins.md)).
 
 No `wrangler.jsonc`, `SKINS_ENABLED` e `SKIN_PURCHASES_ENABLED` estão `"true"` em produção e staging, enquanto
 `ACCOUNTS_ENABLED` está `"false"`: o catálogo público existe, mas o jogo não mostra a prateleira, as rotas `/me/*`
@@ -450,13 +450,15 @@ cadastro, o jogo abre a entrada por e-mail com o endereço preenchido para pedir
 | `GET /progress` | — | `{progress}` |
 | `POST /progress/events` | `{accountId, events: [{missionId, eventId}]}` (1 a 50) | `{progress}` |
 
-- `missionId` precisa existir em `MISSIONS` ou em `QUESTS` (`packages/shared/src/game/`); `eventId` precisa ser um que
-  o jogo produz para aquela missão: id de presente (`GIFTS`), `win`, id de terreno (`LOTS`), `panel`, ou, nas quests,
-  `accept`, `turn-in` e os ids de objetivo de `objectiveEventIds` (`KNOWN_EVENTS` em `apps/api/src/progress.ts`).
-  Qualquer item inválido → `400 bad_events` (nada é gravado).
+- `missionId` precisa existir entre as missões rápidas do catálogo (as quatro originais e as missões de primeira
+  vitória dos minijogos) ou em `QUESTS` (`packages/shared/src/game/`); `eventId` precisa ser um que o jogo produz para aquela missão: id de presente
+  (`GIFTS`), `win`, `win-calma`, `win-normal` ou `win-desafio` nos minijogos, id de terreno (`LOTS`), `panel`, ou, nas
+  quests, `accept`, `turn-in` e os ids de objetivo de `objectiveEventIds` (`KNOWN_EVENTS` em
+  `apps/api/src/progress.ts`). Pular um minijogo não grava evento de brincar. Qualquer item inválido → `400
+  bad_events` (nada é gravado).
 - Eventos de quest são gravados sempre (sem bandeira, IMPL-0037), mas só quando são uma transição válida na ordem
   recebida: um objetivo antes do `accept`, um `accept` com pré-requisito pendente ou um `turn-in` fora de hora recebem
-  `200` e não são gravados. As quatro missões rápidas valem sempre. O conteúdo e os valores de XP são PROPOSTA
+  `200` e não são gravados. As missões rápidas valem sempre. O conteúdo e os valores de XP são PROPOSTA
   (PEN-025); ver [quests.md](quests.md).
 - Idempotente: a chave primária `(user_id, mission_id, event_id)` torna um evento repetido inócuo. O progresso é
   refeito repetindo os eventos gravados, na ordem em que foram gravados, pelo mesmo `applyEvent` do cliente: cada
@@ -1273,13 +1275,13 @@ imutável de uma skin completa (`slug` + hash). Nada é gravado.
 | cliente → sala | `["a"]` | a pessoa clicou, tocou ou digitou sem que uma pose ou visual tenha saído nos últimos 20 s (`ACTIVE_MS`); conta como atividade ([IMPL-0014](../decisions/0014-realtime-idle-timeout.md)) |
 | cliente → sala | `"ping"` | mantém a conexão; resposta `"pong"` sem acordar a sala; **não** conta como atividade |
 | cliente → sala | `["m", alvo, tíquete]` | **PROPOSTA** (IMPL-0021): um administrador pede que a sala remova a conexão `alvo`; veja [Remoção por administrador](#remoção-por-administrador-proposta) |
-| sala → cliente | `["w", id, sala, caps?]` | boas-vindas com o id anônimo; `caps` traz `"skins"` quando a sala entende `["f", …]` (IMPL-0038) |
+| sala → cliente | `["w", id, sala, caps?]` | boas-vindas com o id anônimo; `caps` traz `"skins"` quando a sala entende `["f", …]` (IMPL-0040) |
 | sala → cliente | `["s", tickMs, [[id, x, z, yaw, speed, idadeMs], …]]` | poses que mudaram (10 Hz); na entrada, a lista toda |
 | sala → cliente | `["l", id]` | alguém saiu |
 | sala → cliente | `["m", alvo, 1]` ou `["m", alvo, 0]` | **PROPOSTA** (IMPL-0021): resposta só para quem pediu a remoção; `1` = a sala fechou `alvo` com `4003`, `0` = ninguém foi fechado |
 | cliente → sala | `["k", chapéu, cachecol, suéter, cores]` | visual do avatar (ids do catálogo, IMPL-0010); a sala só aceita ids existentes no encaixe certo |
 | sala → cliente | `["k", id, [chapéu, cachecol, suéter, cores]]` | visual de alguém (ao mudar; na entrada, todos os não padrão) |
-| cliente → sala | `["f", slug, hash]` ou `["f", null]` | skin completa (IMPL-0038): `slug` de 3 a 40 caracteres `[a-z0-9_]`, `hash` `"native"` ou 16 hex; `null` volta ao avatar comum |
+| cliente → sala | `["f", slug, hash]` ou `["f", null]` | skin completa (IMPL-0040): `slug` de 3 a 40 caracteres `[a-z0-9_]`, `hash` `"native"` ou 16 hex; `null` volta ao avatar comum |
 | sala → cliente | `["f", id, slug, hash]` ou `["f", id, null]` | skin de alguém (ao mudar; na entrada, as não nulas); o cliente só envia `["f", …]` depois de ver `"skins"` em `caps` |
 
 A sala corrige a pose recebida: dentro do mundo, velocidade até a máxima do avatar, sem teletransporte. Cada conexão
@@ -1452,7 +1454,7 @@ Corpo `{"error":"<código>"}`; erros de formulário trazem também `fields` com 
 | servidor | 503 | `multiplayer_unavailable` | `/room` sem o binding `ROOMS` |
 | API | 500 | `internal` | exceção; log `api_error <rota> <tipo>` (nunca corpo, e-mail ou token) |
 
-## Skins completas (IMPL-0038)
+## Skins completas (IMPL-0040)
 
 Catálogo próprio de personagens inteiros de seis segmentos, separado das dez camadas P08. Metadados em `skins`,
 direito em `user_skin_entitlements` e compra em `skin_purchases` (migration 0017). O preço é sempre o do banco; a API
@@ -1551,5 +1553,5 @@ criação e a consulta de compra respondem `404 skin_purchase_disabled`; o catá
 [IMPL-0008](../decisions/0008-multiplayer-presence-durable-objects.md) ·
 [IMPL-0009](../decisions/0009-split-client-api-server-shared.md) · [IMPL-0011](../decisions/0011-accounts-magic-link-ngo-review.md) ·
 [IMPL-0023](../decisions/0023-donations-abacatepay.md) ·
-[IMPL-0038](../decisions/0038-paid-full-body-skins.md) ·
+[IMPL-0040](../decisions/0040-paid-full-body-skins.md) ·
 [IMPL-0015](../decisions/0015-dash-backoffice-app.md)

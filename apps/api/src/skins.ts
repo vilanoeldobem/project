@@ -1,5 +1,5 @@
 /**
- * Premium full-body skins (IMPL-0038): the public catalogue and asset route, the account entitlements, and the
+ * Premium full-body skins (IMPL-0040): the public catalogue and asset route, the account entitlements, and the
  * admin CRUD behind the private FILES bucket.
  *
  *   GET    /skins                           → active catalogue (never `asset_key`)

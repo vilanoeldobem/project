@@ -8,34 +8,47 @@ import { createBody, MOTION } from "@vila/shared/game/motion";
 import { createNavField, createRoute, planRoute, stepWalk } from "@vila/shared/game/navigation";
 import { EMPTY_PROGRESS, type Progress } from "@vila/shared/game/progress";
 import type { StoryQuest, StoryWorld } from "@vila/shared/game/quests-v2/types";
-import { BILLBOARDS, lotFront, LOTS, PATH_GRAPH, PLACE_INTERACT_DISTANCE, RESIDENTIAL_PLOTS, SHOPS, SPAWN } from "@vila/shared/game/world";
+import { BILLBOARDS, lotFront, LOTS, PATH_GRAPH, PLACE_INTERACT_DISTANCE, RESIDENTIAL_PLOTS, SHOPS, SITES, SPAWN } from "@vila/shared/game/world";
+import { MINIGAME_SITES } from "@vila/shared/game/minigame-sites";
+import { STORY_WORLD } from "@vila/shared/game/quests-v2/world";
 
 import { sceneColliders } from "../scene/sceneColliders";
-import { NEARBY_KEEP, pickNearby, PLOT_KEEP_SPEED, PLOT_STILL_SPEED, storyNearby } from "./nearby";
+import { NEARBY_KEEP, pickNearby, PLOT_KEEP_SPEED, PLOT_STILL_SPEED, STORY_NEARBY, storyNearby, type StoryNearby } from "./nearby";
 import { type Nearby } from "./store";
 
 const COLLIDERS = sceneColliders(new Set(), false);
 const FIELD = createNavField(COLLIDERS);
+const ALL_STORY_NPCS = new Set(STORY_WORLD.npcs.map((npc) => npc.id));
+const PLAYER_COLLIDERS = sceneColliders(new Set(), true, true, ALL_STORY_NPCS);
+const PLAYER_FIELD = createNavField(PLAYER_COLLIDERS);
 const node = (id: string) => PATH_GRAPH.nodes.find((n) => n.id === id)!;
-const name = (n: Nearby) => (!n ? null : n.kind === "plot" ? n.plotId : n.kind === "shop" ? n.shopId : n.kind === "billboard" ? n.billboardId : n.kind === "lot" ? n.lotId : n.kind);
+const name = (n: Nearby) => (!n ? null : n.kind === "plot" ? n.plotId : n.kind === "shop" ? n.shopId : n.kind === "billboard" ? n.billboardId : n.kind === "lot" ? n.lotId : n.kind === "site" ? n.siteId : n.kind === "minigame" ? n.gameId : n.kind);
 /** The first version's rule: every place offered on the move, and no memory of what was on offer. */
 const before = (x: number, z: number) => pickNearby(x, z, 0, false, EMPTY_PROGRESS, null);
 
 /** Walks from `a` to `b` with the client's own planner and step, asking for the target at every step. */
-function walk(a: { x: number; z: number }, b: { x: number; z: number }) {
+function walk(
+  a: { x: number; z: number },
+  b: { x: number; z: number },
+  field = FIELD,
+  colliders = COLLIDERS,
+  quests = false,
+  story: StoryNearby | null = null,
+  storyNpcs?: ReadonlySet<string>
+) {
   const body = createBody(a.x, a.z), route = createRoute();
-  planRoute(FIELD, route, a.x, a.z, b.x, b.z);
+  planRoute(field, route, a.x, a.z, b.x, b.z);
   let near: Nearby = null;
   const now: Nearby[] = [], old: Nearby[] = [];
   for (let step = 0; step < 60 * 120; step++) {
-    const r = stepWalk(body, route, FIELD, COLLIDERS);
-    near = pickNearby(body.x, body.z, Math.hypot(body.vx, body.vz), false, EMPTY_PROGRESS, near);
+    const r = stepWalk(body, route, field, colliders);
+    near = pickNearby(body.x, body.z, Math.hypot(body.vx, body.vz), quests, EMPTY_PROGRESS, near, null, story, storyNpcs);
     now.push(near);
     old.push(before(body.x, body.z));
     if (r.targetDone) break;
   }
   // A second at rest where the walk ended.
-  for (let step = 0; step < 60; step++) now.push((near = pickNearby(body.x, body.z, 0, false, EMPTY_PROGRESS, near)));
+  for (let step = 0; step < 60; step++) now.push((near = pickNearby(body.x, body.z, 0, quests, EMPTY_PROGRESS, near, null, story, storyNpcs)));
   const share = (list: Nearby[]) => list.filter(Boolean).length / list.length;
   const changes = (list: Nearby[]) => list.filter((n, i) => i > 0 && n !== list[i - 1]).length;
   /** Times the action went away and came back within `within` steps (a quarter of a second by default). */
@@ -207,4 +220,45 @@ describe("story v2 targets", () => {
     expect(pickNearby(45, 45, 0, false, active, null, null, story)).toEqual({ kind: "quest", interactionId: "v2-event" });
     expect(pickNearby(45, 45, 0, false, EMPTY_PROGRESS, null, null, story)).toBeNull();
   });
+});
+
+describe("village minigame anchors", () => {
+  it("offers each game at its anchor and keeps the place at its own front", () => {
+    for (const site of MINIGAME_SITES) {
+      expect(name(pickNearby(site.point.x, site.point.z, 0, false, EMPTY_PROGRESS, null)), site.gameId).toBe(site.gameId);
+      const shop = SHOPS.find((entry) => entry.id === site.locationId);
+      if (shop) expect(name(pickNearby(shop.door.x, shop.door.z, 0, false, EMPTY_PROGRESS, null)), shop.id).toBe(shop.id);
+      const place = SITES.find((entry) => entry.id === site.locationId);
+      if (place) expect(name(pickNearby(place.front.x, place.front.z, 0, false, EMPTY_PROGRESS, null)), place.id).toBe(place.id);
+    }
+  });
+
+  it("switches from one anchor to the next after a jump", () => {
+    let previous: Nearby = null;
+    for (const site of MINIGAME_SITES) {
+      previous = pickNearby(site.point.x, site.point.z, 0, false, EMPTY_PROGRESS, previous);
+      expect(name(previous), site.gameId).toBe(site.gameId);
+    }
+  });
+
+  it("keeps every anchor reachable on foot from the spawn", () => {
+    for (const site of MINIGAME_SITES) {
+      const { end } = walk(SPAWN, site.point);
+      expect(name(end), site.gameId).toBe(site.gameId);
+    }
+  });
+
+  it("still offers every anchor with all story characters open", () => {
+    for (const site of MINIGAME_SITES) {
+      const near = pickNearby(site.point.x, site.point.z, 0, false, EMPTY_PROGRESS, null, null, STORY_NEARBY, ALL_STORY_NPCS);
+      expect(name(near), site.gameId).toBe(site.gameId);
+    }
+  });
+
+  it("keeps every anchor reachable on foot with the player's colliders and the story cast open", () => {
+    for (const site of MINIGAME_SITES) {
+      const { end } = walk(SPAWN, site.point, PLAYER_FIELD, PLAYER_COLLIDERS, true, STORY_NEARBY, ALL_STORY_NPCS);
+      expect(name(end), site.gameId).toBe(site.gameId);
+    }
+  }, 120_000);
 });

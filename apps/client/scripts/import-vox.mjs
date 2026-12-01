@@ -5,7 +5,7 @@
  * Usage:
  *   node apps/client/scripts/import-vox.mjs <input.vox|input.json> --slug <slug> --name <name> [--out file.json]
  *
- * Node 22.6+ / 26 imports the shared TypeScript directly. The output is a `FullSkinDefinition` (IMPL-0038).
+ * Node 22.6+ / 26 imports the shared TypeScript directly. The output is a `FullSkinDefinition` (IMPL-0040).
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { register } from "node:module";

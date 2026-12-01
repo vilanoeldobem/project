@@ -123,12 +123,12 @@ export interface Env {
   /** "true" turns on donations and the AbacatePay reconciliation (PROPOSTA; IMPL-0023, PEN-004/PEN-006/PEN-026). Off in production. */
   DONATIONS_ENABLED?: string;
   /**
-   * "true" turns on the full-body skin catalogue, its admin routes and the skin asset route (IMPL-0038). On in
+   * "true" turns on the full-body skin catalogue, its admin routes and the skin asset route (IMPL-0040). On in
    * production, staging and the local dev script; a database without migration 0017 answers 503 schema_outdated.
    */
   SKINS_ENABLED?: string;
   /**
-   * "true" turns on the Pix checkout of paid full-body skins (IMPL-0038). Needs SKINS_ENABLED and
+   * "true" turns on the Pix checkout of paid full-body skins (IMPL-0040). Needs SKINS_ENABLED and
    * ACCOUNTS_ENABLED (the purchase routes live under /me). On in production, staging and the local dev script.
    */
   SKIN_PURCHASES_ENABLED?: string;
@@ -351,7 +351,7 @@ async function route(request: Request, env: Env): Promise<Response> {
           residentialPlots: residentialPlotsEnabled(env),
           // Public lookup, external redirects and reconciliation work independently of the account feature.
           donations: env.DONATIONS_ENABLED === "true",
-          // Full-body skins (IMPL-0038): the catalogue is public; checkout needs the second flag and accounts.
+          // Full-body skins (IMPL-0040): the catalogue is public; checkout needs the second flag and accounts.
           skins: env.SKINS_ENABLED === "true",
           skinPurchases: env.SKINS_ENABLED === "true" && env.SKIN_PURCHASES_ENABLED === "true",
           ...(rehearsesAccountActions(env) ? { [env.ENVIRONMENT === "staging" ? "stagingAccountActions" : "localAccountActions"]: true } : {}),

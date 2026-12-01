@@ -51,7 +51,7 @@ export function App() {
     })
   );
 
-  /** Extra flags the screens need (donations, IMPL-0023; skins, IMPL-0038); read once per admin session. */
+  /** Extra flags the screens need (donations, IMPL-0023; skins, IMPL-0040); read once per admin session. */
   const [donations, setDonations] = useState(false);
   const [skins, setSkins] = useState(false);
 

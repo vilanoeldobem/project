@@ -1,4 +1,4 @@
-/** Full-body skin: Quebra-Nozes Imperial (IMPL-0038). */
+/** Full-body skin: Quebra-Nozes Imperial (IMPL-0040). */
 import { PALETTE as P } from "../world";
 import { armBlock, dedupe, face, headBlock, legBlock, paint, type V } from "./build";
 import { S } from "./palette";

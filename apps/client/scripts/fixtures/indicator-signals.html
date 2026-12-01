@@ -11,6 +11,7 @@
   import { MemoryGame } from "../../src/ui/MemoryGame.tsx";
   import { StoryGamePanel } from "../../src/ui/StoryGamePanel.tsx";
   import { STORY_GAMES, storyInteractionFor } from "../../src/game/story-games.ts";
+  import { catalogFor } from "@vila/shared/game/quests-v2/catalog";
   import { useVila } from "../../src/game/store.ts";
   import { useNet } from "../../src/net/multiplayer.ts";
 
@@ -36,7 +37,7 @@
     catalog: () => useVila.getState().open({kind: "games"}),
     house(id) { occupant = id; useVila.getState().open({kind: "lot", lotId: "plaza-01"}); },
     mission() {
-      const q = storyInteractionFor("play-treno-na-neve", "b05-r1-07");
+      const q = storyInteractionFor("play-treno-na-neve", catalogFor(true, true), useVila.getState().progress);
       useVila.getState().open({kind: "story-game", gameId: "treno-na-neve", questId: q.questId, interactionId: q.id});
     },
     presence: (status, others) => useNet.setState({ status, others }),

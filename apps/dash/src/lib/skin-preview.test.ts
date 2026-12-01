@@ -1,4 +1,4 @@
-/** Pure orthographic projection of a full-body skin (IMPL-0038), with no browser and no three.js. */
+/** Pure orthographic projection of a full-body skin (IMPL-0040), with no browser and no three.js. */
 import { describe, expect, it } from "vitest";
 
 import { NATIVE_FULL_SKINS, type FullSkinDefinition } from "@vila/shared/game/full-skins";

@@ -746,7 +746,7 @@ describe("donations in the dashboard (IMPL-0023, PROPOSTA)", () => {
   });
 });
 
-describe("skins in the dashboard (IMPL-0038)", () => {
+describe("skins in the dashboard (IMPL-0040)", () => {
   const skin = (over: Partial<AdminSkin>): AdminSkin => ({
     id: "00000000-0000-4000-8000-000000000101",
     slug: "full_royal_elf",

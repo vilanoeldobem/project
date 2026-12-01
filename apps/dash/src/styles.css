@@ -145,7 +145,7 @@ h1:focus { outline: none; }
   .btn, .row, .menu a { transition: background-color 0.12s ease; }
 }
 
-/* Full-body skin preview (IMPL-0038): a 2D canvas painted by lib/skin-preview.ts, no image or third party. */
+/* Full-body skin preview (IMPL-0040): a 2D canvas painted by lib/skin-preview.ts, no image or third party. */
 .skin-preview { margin: 12px 0; }
 .skin-preview__canvas {
   display: block;

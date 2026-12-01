@@ -417,7 +417,7 @@ describe("looks", () => {
   });
 });
 
-describe("full-body skins in the room (IMPL-0038)", () => {
+describe("full-body skins in the room (IMPL-0040)", () => {
   const skin = { slug: "full_royal_elf", hash: "native" };
 
   it("stores, flushes and clears one skin, and replays only non-null skins to a newcomer", () => {

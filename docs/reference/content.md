@@ -105,9 +105,16 @@ rótulo curto de símbolo + nome (`?`, `!`, `...` ou o nome). O painel de leitur
 as quests ligadas. Posições e rótulos são sugestões PROPOSTA; a copy diz
 "ao sul" para o trenó e o trenó pequeno, que estão em `+z` na tela. Ver [quests.md](quests.md).
 
+## 3b. Minijogos ancorados (IMPL-0038)
+
+Os dezoito minijogos não criam geradores de voxels novos: cada um tem um anel de luz no chão, sem colisor, ao lado de um
+cenário existente (lojas, prédios cívicos, parques, praças, o lago, a feira e o balcão do correio). O anel é desenhado
+numa malha agregada, a ação contextual única do HUD abre o jogo e a tabela de lugares é `minigame-sites.ts`; a lista
+com anfitrião e categoria está em [quests-v2.md](quests-v2.md#8-minijogos-ancorados-impl-0038).
+
 ## 4. Cosméticos do avatar e o provador P08 (PROPOSTA)
 
-Catálogo e regras em `packages/shared/src/game/cosmetics.ts`; modelos de voxels em
+O catálogo unido tem 162 entradas (112 gratuitas e 50 pagas), incluindo dois itens gratuitos de minijogo em `special` e `back`. Catálogo e regras em `packages/shared/src/game/cosmetics.ts`; modelos de voxels em
 `apps/client/src/scene/gen/cosmetics.ts`. A prancha P08 fixa **dez categorias**: capacete, blusa, calça, vestido,
 sapato, costas, rosto, mão esquerda, mão direita e especial. São **100 entradas** (80 gratuitas e 20 pagas), com 94
 modelos e seis estados "sem item". O padrão de cada slot é o primeiro item, e o visual escolhido fica neste navegador
@@ -136,7 +143,7 @@ categoria, "Em uso", o requisito exato dos itens fechados, "Equipar", o inventá
 gratuitos") e "Só o que eu tenho". A loja continua **fechada** e nada é vendido; o provador é grátis. As 20 prévias
 pagas do catálogo ficam **ocultas** até a PEN-022 (decisão de 14/11/2026, `SHOW_PAID_PREVIEWS = false`): oito cartões
 gratuitos por categoria, sem selo "Pago", "Ver compra" ou texto de compra; a presença recusa um visual com item pago.
-As **skins completas** são um catálogo separado (IMPL-0038): cinco personagens inteiros pagos, vendidos por Pix pela
+As **skins completas** são um catálogo separado (IMPL-0040): cinco personagens inteiros pagos, vendidos por Pix pela
 AbacatePay na aba Aparência, com direito no servidor e checkout real; não são camadas de dez slots e não mudam a regra
 acima. O teste da
 P08 é `apps/client/scripts/verify-shop.mjs`. Os geradores `hat`/`scarf`/`sweater` da tabela da seção 3 são só da galeria de

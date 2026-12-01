@@ -149,7 +149,7 @@ async function open(name) {
   await crowd.leave();
 }
 
-// Premium full-body skins (IMPL-0038): all 39 remotes wear one native skin; draw calls stay one merged mesh.
+// Premium full-body skins (IMPL-0040): all 39 remotes wear one native skin; draw calls stay one merged mesh.
 {
   const crowd = await room(() => looks[0], () => "full_royal_elf");
   const page = await open("skins");

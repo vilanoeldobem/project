@@ -1,5 +1,5 @@
 /**
- * Full-body skin catalogue (IMPL-0038): native definitions, admin/API metadata, custom R2 assets and the
+ * Full-body skin catalogue (IMPL-0040): native definitions, admin/API metadata, custom R2 assets and the
  * signed-in account's paid entitlements. Rendering never throws: an unloaded or invalid asset falls back to the
  * ordinary avatar.
  */

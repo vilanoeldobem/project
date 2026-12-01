@@ -8,7 +8,7 @@
  * - two or three short lines, then the dialogue closes: no tree, no sequence, nothing to come back for;
  * - nothing is sold in the shops: a shopkeeper or the lumberjack says what the place is about and that it is
  *   closed ("Nada é vendido aqui." is the established line), never a price, a currency or an offer. Full-body
- *   skins are sold in the appearance sheet, never through a character (IMPL-0038);
+ *   skins are sold in the appearance sheet, never through a character (IMPL-0040);
  * - nothing announces what was not decided: a place "is closed", it never "has not opened yet", and nobody says
  *   what a place, a thing or the village "will" be or do. Characters talk about what they do today;
  * - no pressure to stay, return, donate or spend; "Doar é sempre uma escolha." when the donation is mentioned;

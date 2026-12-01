@@ -55,7 +55,7 @@ const ERROR_TEXT: Record<string, string> = {
   donation_intent_unknown: "Não conseguimos confirmar este pedido de doação. Ele não será cobrado de novo por aqui. Se precisar, comece um novo pedido.",
   donation_intent_failed: "Não foi possível gerar o código Pix deste pedido. Se precisar, comece um novo pedido.",
   subaccounts_unavailable:"A AbacatePay ainda não habilitou subcontas nesta conta. Peça a ativação ao suporte e informe o ID da subconta no painel.",
-  // Premium full-body skins and their Pix checkout (IMPL-0038).
+  // Premium full-body skins and their Pix checkout (IMPL-0040).
   skins_disabled: "As skins completas ainda não estão disponíveis.",
   skin_not_found: "Skin não encontrada.",
   skin_free: "Esta skin é gratuita; não é preciso comprar.",

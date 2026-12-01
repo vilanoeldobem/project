@@ -91,7 +91,7 @@ export type ClientMessage =
   | { t: "a" }
   | { t: "m"; target: number; ticket: string };
 
-/** Welcome capability: the room understands ["f", …] full-skin messages (IMPL-0038). */
+/** Welcome capability: the room understands ["f", …] full-skin messages (IMPL-0040). */
 export const SKIN_CAP = "skins";
 
 const q = (n: number) => Math.round(n * 100) / 100;

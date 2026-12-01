@@ -1,5 +1,5 @@
 /**
- * MagicaVoxel `.vox` reader and auto-rig for admin-uploaded full-body skins (IMPL-0038).
+ * MagicaVoxel `.vox` reader and auto-rig for admin-uploaded full-body skins (IMPL-0040).
  * Supports one model per file (the common character file); multi-model animation scenes are refused.
  */
 import { DEFAULT_VOX_PALETTE } from "./full-skins/vox-palette";

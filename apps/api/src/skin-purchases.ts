@@ -1,5 +1,5 @@
 /**
- * Full-body skin purchases paid by Pix through AbacatePay (IMPL-0038).
+ * Full-body skin purchases paid by Pix through AbacatePay (IMPL-0040).
  *
  *   POST /me/skins/:slug/purchase {accountId, idempotencyKey} → {purchase}
  *   GET  /me/skins/purchases/:id?refresh=1                    → {purchase}

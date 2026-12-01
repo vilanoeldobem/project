@@ -1,5 +1,5 @@
 /**
- * Premium full-body skins end to end (IMPL-0038): public catalogue and asset, admin upload/CRUD on the real
+ * Premium full-body skins end to end (IMPL-0040): public catalogue and asset, admin upload/CRUD on the real
  * migrations, the private R2 bucket, native refusals and the schema guard. No test reaches a provider.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

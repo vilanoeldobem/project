@@ -1,4 +1,4 @@
--- 0017_skins: premium full-body skins, owned through a Pix purchase (IMPL-0038, decision 2026-11-30).
+-- 0017_skins: premium full-body skins, owned through a Pix purchase (IMPL-0040, decision 2026-11-30).
 -- Additive only. The five native kits are seeded here, marked paid (R$ 29,90) and active; custom skins are
 -- created inactive by the dashboard and published with a PATCH after the preview. Assets live in the private
 -- FILES bucket and are served only by the API. Money is integer cents (2990 = R$ 29,90).

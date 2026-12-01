@@ -1,4 +1,4 @@
-/** Full-body skin: Rena Celestial (IMPL-0038). */
+/** Full-body skin: Rena Celestial (IMPL-0040). */
 import { PALETTE as P } from "../world";
 import { armBlock, dedupe, headBlock, legBlock, paint, type V } from "./build";
 import { S } from "./palette";

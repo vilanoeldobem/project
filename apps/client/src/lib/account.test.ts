@@ -288,6 +288,22 @@ describe("local account actions (#65)", () => {
     expect(state().progress.xp).toBe(40);
   });
 
+  it("keeps both difficulty wins of one mission until one Notebook confirmation", async () => {
+    localPage();
+    const page = await load();
+    await page.initAccount();
+    const state = page.useVila.getState;
+    for (const eventId of ["win", "win-desafio", "win", "win-normal"]) state().record("minigame-sino-afinado", eventId);
+    expect(state().progress.xp).toBe(0);
+    expect(state().missionClaims["minigame-sino-afinado"]?.eventIds).toEqual(["win", "win-desafio", "win-normal"]);
+    state().claimMission("minigame-sino-afinado");
+    expect(state().progress.xp).toBe(25);
+    for (const eventId of ["win", "win-desafio", "win-normal"]) {
+      expect(state().progress.seen[`minigame-sino-afinado:${eventId}`]).toBe(true);
+    }
+    expect(state().missionClaims["minigame-sino-afinado"]).toBeUndefined();
+  });
+
   it("reserves persisted guest progress once across two already open tabs signing in as different accounts", async () => {
     localPage();
     guestProgress();

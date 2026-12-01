@@ -121,7 +121,7 @@ try {
       await retry.waitFor();
       assert.equal(await equipment(),unchanged);
       await open("games");
-      await page.getByRole("button",{name:"Jogar",exact:true}).first().click();
+      await page.locator(".game-tile").first().click();
       await retry.waitFor();
       await open("lot");
       await expectPanel("lot");
@@ -148,7 +148,7 @@ try {
       await expectPanel("none");
     } else assert.equal(await equipment(),"helmet-beanie");
     await open("games");
-    await page.getByRole("button",{name:"Jogar",exact:true}).first().click();
+    await page.locator(".game-tile").first().click();
     await expectPanel(enabled?"account":"memory");
     await open("lot");
     await page.getByRole("button",{name:"Jogar gratuitamente"}).click();
@@ -189,7 +189,7 @@ try {
       await outfit.getByRole("button",{name:"Equipar"}).click();
       assert.equal(await equipment(),"helmet-beanie");
       await open("games");
-      await page.getByRole("button",{name:"Jogar",exact:true}).nth(1).click();
+      await page.locator(".game-tile").nth(1).click();
       await expectPanel("story-game");
       // A different login in another tab changes the cookie before the next click. The stale gesture is refused;
       // session reconciliation never retries or opens the new recipient without another click.

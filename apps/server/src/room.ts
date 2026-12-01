@@ -62,7 +62,7 @@ interface Member {
   allowance: number;
   look: Look;
   lookDirty: boolean;
-  /** Full-body skin (IMPL-0038); null means the ordinary avatar. */
+  /** Full-body skin (IMPL-0040); null means the ordinary avatar. */
   skin: FullSkinRef | null;
   skinDirty: boolean;
   /** Time of the last real activity (see the module comment). */

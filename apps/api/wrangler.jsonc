@@ -57,7 +57,7 @@
     // Donations and the AbacatePay reconciliation (PROPOSTA, IMPL-0023). Off until the partner contract and the
     // payment rules exist (PEN-004, PEN-006, PEN-026). Needs ACCOUNTS_ENABLED and migration 0011.
     "DONATIONS_ENABLED": "false",
-    // Premium full-body skins (IMPL-0038): catalogue, admin CRUD, asset route and the Pix checkout. On here and
+    // Premium full-body skins (IMPL-0040): catalogue, admin CRUD, asset route and the Pix checkout. On here and
     // in staging; the game only advertises checkout while ACCOUNTS_ENABLED is also true. Needs migration 0017.
     "SKINS_ENABLED": "true",
     "SKIN_PURCHASES_ENABLED": "true",

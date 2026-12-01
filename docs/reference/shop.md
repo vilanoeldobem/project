@@ -3,7 +3,7 @@
 > **Status:** Implementado (IMPL-0027 e IMPL-0038); lojas fechadas · **Atualizado em:** 2026-11-30
 > **Fonte de verdade:** `apps/client/src/ui/{Village,Wardrobe,SkinPurchase,AvatarPanel}.tsx`,
 > `apps/client/src/game/{wardrobe,skins}.ts`, `apps/client/src/lib/account.ts`, `apps/api/src/{skins,skin-purchases}.ts`,
-> `migrations/0017_skins.sql` e [IMPL-0038](../decisions/0038-paid-full-body-skins.md).
+> `migrations/0017_skins.sql` e [IMPL-0040](../decisions/0040-paid-full-body-skins.md).
 
 Este documento descreve o que as quatro lojas da praça mostram, o provador P08 e a prateleira de skins completas.
 **As lojas continuam fechadas**: nenhum lojista vende nada e nenhum painel de loja inicia uma compra. O checkout
@@ -84,7 +84,7 @@ cancelada". Um estorno remove o direito, a menos que exista outra compra paga ou
   botão de compra quebrado nem promessa de venda.
 - **API:** sem `SKINS_ENABLED`, catálogo e asset respondem `404 skins_disabled`; sem `SKIN_PURCHASES_ENABLED`, a
   compra responde `404 skin_purchase_disabled`; sem contas, `/me/*` e `/admin/*` respondem `404 accounts_disabled`.
-  O detalhe das rotas, bandeiras e erros está em [api.md](api.md#skins-completas-impl-0038).
+  O detalhe das rotas, bandeiras e erros está em [api.md](api.md#skins-completas-impl-0040).
 - **Painel:** com as contas desligadas mostra "Contas desligadas"; com `SKINS_ENABLED` desligado, a seção "Skins"
   mostra "Skins desligadas". O catálogo e o upload não são lidos nesses estados.
 - **Produção:** as bandeiras de skin estão `"true"` no `wrangler.jsonc`, mas as contas estão `"false"`; o catálogo
@@ -106,6 +106,6 @@ cancelada". Um estorno remove o direito, a menos que exista outra compra paga ou
 
 ## Ver também
 
-[api.md](api.md#skins-completas-impl-0038) · [architecture.md](architecture.md) ·
+[api.md](api.md#skins-completas-impl-0040) · [architecture.md](architecture.md) ·
 [cosmetics-style.md](cosmetics-style.md) · [content.md](content.md) ·
-[IMPL-0038](../decisions/0038-paid-full-body-skins.md)
+[IMPL-0040](../decisions/0040-paid-full-body-skins.md)
