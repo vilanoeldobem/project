@@ -67,7 +67,7 @@ describe("the dialogue of a character", () => {
     expect(page).toContain('role="dialog"');
     expect(page).toContain('aria-label="Lenhador"');
     expect(page).toContain("Cuida do pátio da lenha");
-    expect([...page.matchAll(/<p[^>]*data-life-line="\d"[^>]*>(.*?)<\/p>/g)].map((m) => m[1])).toEqual(["Eu corto e empilho lenha aqui, na beira da floresta.", "O pátio da lenha está fechado.", "Nada é vendido na Vila."]);
+    expect([...page.matchAll(/<p[^>]*data-life-line="\d"[^>]*>(.*?)<\/p>/g)].map((m) => m[1])).toEqual(["Eu corto e empilho lenha aqui, na beira da floresta.", "O pátio da lenha está fechado.", "Nada é vendido aqui."]);
     const buttons = [...page.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
     expect(buttons).toEqual(["×", "Continuar"]);
     expect(/<input|<textarea|<a |<form|<select/.test(page)).toBe(false);

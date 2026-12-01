@@ -18,10 +18,12 @@ import { type Nearby, useVila } from "../game/store";
 import { attachZoomGestures } from "../lib/zoom-gestures";
 import { GIFTS, INTERACT_DISTANCE, QUEST_SPAWNS, surfaceAt, TREE_RADIUS } from "@vila/shared/game/world";
 import { usePreset } from "../environment/settings";
-import { AVATAR_SIZE, avatarParts, HIP_Y, SHOULDER_Y, walkLift, walkSwing } from "./models";
+import { avatarRig, type AvatarAttachment, type Voxel, walkLift, walkSwing } from "./models";
 import { avatarHidden, clearSkyOffset, type Offset, seeThroughShown } from "./occlusion";
 import { housesOf, sceneBuildings, sceneColliders, sceneOccluders } from "./sceneColliders";
 import { Voxels } from "./Voxels";
+import { SkinEffects } from "./SkinEffects";
+import { useSkins } from "../game/skins";
 
 /** Top-down diagonal camera (study; final angle is card G12). */
 const CAMERA_OFFSET = new Vector3(0, 24, 21);
@@ -85,7 +87,9 @@ export function Player({ published }: { published: string }) {
   const root = useRef<Group>(null);
   const rig = useRef<Group>(null);
   const torso = useRef<Group>(null);
+  const head = useRef<Group>(null);
   const limbs = useRef<Array<Group | null>>([]);
+  const attachments = useRef<Array<Group | null>>([]);
   const blob = useRef<Mesh>(null);
   const clock = useRef({ acc: 0, px: sim.body.x, pz: sim.body.z, pyaw: sim.body.yaw, walk: 0, lean: 0, speed: 0 });
   const look = useMemo(() => new Vector3(), []);
@@ -98,13 +102,15 @@ export function Player({ published }: { published: string }) {
   const fit = useThree((s) => Math.min(1.8, Math.max(1, 1.3 / (s.size.width / s.size.height))));
   const avatarLook = useVila((s) => s.look);
   const appearance = useVila((s) => s.appearance);
+  const fullSkinId = useVila((s) => s.fullSkinId);
+  const fullSkin = useSkins((s) => (fullSkinId ? s.definitionOf(fullSkinId) : null));
   const progress = useVila((s) => s.progress);
   // Only the cast of a book the story has reached is drawn (IMPL-0037); the v1 anchors are always there.
   const storyNpcs = useMemo(() => {
     const books = openBooksIn(STORY_CATALOG, progress);
     return new Set(STORY_WORLD.npcs.filter((npc) => npcOpenIn(npc, books)).map((npc) => npc.id));
   }, [progress]);
-  const parts = useMemo(() => avatarParts(avatarLook, appearance), [avatarLook, appearance]);
+  const parts = useMemo(() => avatarRig(avatarLook, appearance, fullSkin), [avatarLook, appearance, fullSkin]);
   const { shadows } = usePreset();
   // Quest NPCs and the lectern block the avatar: quests are always on (IMPL-0037).
   const houses = useMemo(() => housesOf(published), [published]);
@@ -261,6 +267,34 @@ export function Player({ published }: { published: string }) {
       const breathe = (1 - run) * Math.sin(three.elapsedTime * 2.2) * 0.012 * U.uMotion.value;
       torso.current.scale.set(1, 1 + breathe, 1);
     }
+    if (head.current) {
+      const turn = s.nearby ? 0.08 : 0;
+      head.current.rotation.y = Math.sin(three.elapsedTime * 0.6) * 0.05 * (1 - run) + turn;
+      head.current.rotation.x = Math.sin(three.elapsedTime * 1.1) * 0.02 * (1 - run);
+    }
+    for (let i = 0; i < parts.attachments.length; i++) {
+      const a = parts.attachments[i]!;
+      const g = attachments.current[i];
+      if (!g) continue;
+      const [px, py, pz] = a.pivot;
+      const baseY = a.parent === "head" ? py - parts.rig.headY : py;
+      const t = three.elapsedTime;
+      let x = px, y = baseY, z = pz, rx = 0, ry = 0, rz = 0;
+      if (a.animation === "float") y += Math.sin(t * 1.6 + a.phase) * 0.06;
+      else if (a.animation === "spin") ry = t * 0.9;
+      else if (a.animation === "orbit") {
+        x += Math.sin(t * 0.8 + a.phase) * 0.18;
+        z += Math.cos(t * 0.8 + a.phase) * 0.18;
+        y += Math.sin(t * 1.3 + a.phase) * 0.05;
+        ry = t * 1.2;
+      } else if (a.animation === "flap") rz = Math.sin(t * 2.4 + a.phase) * 0.35 * (a.mirror ? -1 : 1);
+      else if (a.animation === "wave") {
+        rx = Math.sin(t * 2 + a.phase) * 0.18;
+        rz = Math.sin(t * 1.4 + a.phase) * 0.08 * (a.mirror ? -1 : 1);
+      } else if (a.animation === "swing") rx = Math.sin(t * 1.8 + a.phase) * 0.25;
+      g.position.set(x, y, z);
+      g.rotation.set(rx, ry, rz);
+    }
     if (blob.current) {
       blob.current.scale.setScalar(1 - lift * 1.5);
       blobMaterial.uniforms.uOpacity.value = (shadows ? 0.2 : 0.34) * (1 - lift * 2);
@@ -331,38 +365,57 @@ export function Player({ published }: { published: string }) {
 
   const limb = (i: number) => (el: Group | null) => void (limbs.current[i] = el);
   /** The see-through tint of one part: a second drawing of the same voxels, inside the part's own animated group. */
-  const ghost = (i: number, voxels: typeof parts.body) => (
+  const ghost = (i: number, voxels: Voxel[]) => (
     <group ref={(el) => void (outline.current[i] = el)} visible={false}>
-      <Voxels voxels={voxels} size={AVATAR_SIZE} material={SEE_THROUGH} castShadow={false} />
+      <Voxels voxels={voxels} size={parts.size} material={SEE_THROUGH} castShadow={false} />
+    </group>
+  );
+  const skinProps = fullSkin
+    ? { skin: true, emissive: fullSkin.emissive, glow: fullSkin.glow }
+    : {};
+  const attachment = (a: AvatarAttachment, i: number) => (
+    <group
+      key={a.id}
+      ref={(el) => void (attachments.current[i] = el)}
+      position={[a.pivot[0], a.pivot[1] - (a.parent === "head" ? parts.rig.headY : 0), a.pivot[2]]}
+    >
+      <Voxels voxels={a.voxels} size={a.size} {...skinProps} />
     </group>
   );
   return (
     <>
       <group ref={root} position={[sim.pose.x, 0, sim.pose.z]}>
-        <group ref={rig} scale={HEIGHT_SCALE[appearance.height]}>
-        <group ref={torso}>
-          <Voxels voxels={parts.body} size={AVATAR_SIZE} />
-          {ghost(0, parts.body)}
-          <group ref={limb(2)} position={[-2 * AVATAR_SIZE, SHOULDER_Y, 0]}>
-            <Voxels voxels={parts.armL} size={AVATAR_SIZE} />
-            {ghost(1, parts.armL)}
+        <group ref={rig} scale={fullSkin ? 1 : HEIGHT_SCALE[appearance.height]}>
+          <group ref={torso}>
+            <Voxels voxels={parts.torso} size={parts.size} {...skinProps} />
+            {ghost(0, parts.torso)}
+            <group ref={head} position={[0, parts.rig.headY, 0]}>
+              <Voxels voxels={parts.head} size={parts.size} {...skinProps} />
+              {ghost(1, parts.head)}
+              {parts.attachments.map((a, i) => (a.parent === "head" ? attachment(a, i) : null))}
+            </group>
+            <group ref={limb(2)} position={[parts.rig.armLX, parts.rig.shoulderY, 0]}>
+              <Voxels voxels={parts.armL} size={parts.size} {...skinProps} />
+              {ghost(2, parts.armL)}
+            </group>
+            <group ref={limb(3)} position={[parts.rig.armRX, parts.rig.shoulderY, 0]}>
+              <Voxels voxels={parts.armR} size={parts.size} {...skinProps} />
+              {ghost(3, parts.armR)}
+            </group>
+            {parts.attachments.map((a, i) => (a.parent === "torso" ? attachment(a, i) : null))}
           </group>
-          <group ref={limb(3)} position={[2 * AVATAR_SIZE, SHOULDER_Y, 0]}>
-            <Voxels voxels={parts.armR} size={AVATAR_SIZE} />
-            {ghost(2, parts.armR)}
+          <group ref={limb(0)} position={[parts.rig.legLX, parts.rig.hipY, 0]}>
+            <Voxels voxels={parts.legL} size={parts.size} {...skinProps} />
+            {ghost(4, parts.legL)}
           </group>
-        </group>
-        <group ref={limb(0)} position={[-AVATAR_SIZE, HIP_Y, 0]}>
-          <Voxels voxels={parts.legL} size={AVATAR_SIZE} />
-          {ghost(3, parts.legL)}
-        </group>
-        <group ref={limb(1)} position={[AVATAR_SIZE, HIP_Y, 0]}>
-          <Voxels voxels={parts.legR} size={AVATAR_SIZE} />
-          {ghost(4, parts.legR)}
-        </group>
+          <group ref={limb(1)} position={[parts.rig.legRX, parts.rig.hipY, 0]}>
+            <Voxels voxels={parts.legR} size={parts.size} {...skinProps} />
+            {ghost(5, parts.legR)}
+          </group>
         </group>
         <mesh ref={blob} geometry={blobGeometry} material={blobMaterial} position-y={0.03} renderOrder={1} />
       </group>
+      <SkinEffects preset={fullSkin?.vfx ?? "none"} />
     </>
   );
 }

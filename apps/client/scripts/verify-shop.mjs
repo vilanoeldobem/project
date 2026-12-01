@@ -260,6 +260,21 @@ for (const [name, viewport] of [
       if ((await card.getAttribute("data-state")) !== "equipped") errors.push(`${name}: the reloaded look is not "Em uso"`);
       await page.keyboard.press("Escape");
     }
+
+    // Full-body skins (IMPL-0040): the appearance sheet, not a shop, sells the five premium characters.
+    await page.getByRole("button", { name: "Abrir aparência" }).first().dispatchEvent("click");
+    const panel = page.getByRole("dialog", { name: "Aparência do personagem" });
+    await panel.getByRole("tab", { name: "Visuais", exact: true }).click();
+    const shelf = panel.locator("[data-skin-shop]");
+    if (!(await shelf.count())) errors.push(`${name}: the appearance sheet has no full-skin shelf`);
+    const cards = await shelf.locator('[data-item-id^="full_"]').count();
+    if (cards !== 5) errors.push(`${name}: ${cards} full-skin cards, expected 5`);
+    const shelfText = (await shelf.textContent()) ?? "";
+    if (!shelfText.includes("R$ 29,90")) errors.push(`${name}: the full-skin price is missing`);
+    if (!shelfText.includes("Entre para comprar")) errors.push(`${name}: the signed-out full-skin prompt is missing`);
+    if (await panel.locator('[data-item-id="helmet-crown"]').count()) errors.push(`${name}: the old paid layer appears in the appearance sheet`);
+    await page.screenshot({ path: `${out}skins-appearance-${name}.png` });
+    await page.keyboard.press("Escape");
   }
 
   await page.close();

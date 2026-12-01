@@ -17,8 +17,11 @@ import {
   type WebGLProgramParametersWithUniforms,
 } from "three";
 
-/** Body and four limbs: the same rig as `Player`. */
-export const REMOTE_PARTS = 5;
+import { U } from "./environment/materials";
+
+/** Six body segments plus three attachment slots: the same rig as `Player`. */
+export const REMOTE_PARTS = 9;
+const ROLE_GLOW = [0, 1, 0.6, 0.3] as const;
 /** Texels per matrix row: one column of the 4×4 matrix each. */
 const TEXELS = 4;
 
@@ -38,51 +41,58 @@ export function writePart(data: Float32Array, slot: number, part: number, matrix
 }
 
 /**
- * Merges the parts of every slot into one geometry. `slots[i]` is the five part geometries (`null` for a part with
- * no voxels) of the remote in slot `i`; each vertex records its row (`slot × REMOTE_PARTS + part`) in `aRow`.
- * Only position, normal and colour are kept: the solid surface of an avatar needs nothing else.
+ * Merges the role geometries of every part of every slot into one remote mesh. `slots[i][part][role]`
+ * (`null` for an unused role/part); each vertex records its part row (slot × REMOTE_PARTS + part) in `aRow`
+ * and its role glow in `aGlow`. Only position, normal and colour are copied.
  */
-export function mergeRemoteAvatars(slots: ReadonlyArray<ReadonlyArray<BufferGeometry | null>>): BufferGeometry {
+export function mergeRemoteAvatars(slots: ReadonlyArray<ReadonlyArray<ReadonlyArray<BufferGeometry | null>>>): BufferGeometry {
   let vertices = 0;
   let indices = 0;
   for (const parts of slots)
-    for (const g of parts) {
-      if (!g) continue;
-      vertices += g.getAttribute("position").count;
-      indices += g.getIndex()!.count;
-    }
+    for (const roles of parts)
+      for (const g of roles) {
+        if (!g) continue;
+        vertices += g.getAttribute("position").count;
+        indices += g.getIndex()!.count;
+      }
   const position = new Float32Array(vertices * 3);
   const normal = new Float32Array(vertices * 3);
   const color = new Float32Array(vertices * 3);
+  const glow = new Float32Array(vertices);
   const row = new Float32Array(vertices);
   const index = vertices > 0xffff ? new Uint32Array(indices) : new Uint16Array(indices);
   let v = 0;
   let i = 0;
   slots.forEach((parts, slot) =>
-    parts.forEach((g, part) => {
-      if (!g) return;
-      const n = g.getAttribute("position").count;
-      position.set(g.getAttribute("position").array as Float32Array, v * 3);
-      normal.set(g.getAttribute("normal").array as Float32Array, v * 3);
-      color.set(g.getAttribute("color").array as Float32Array, v * 3);
-      row.fill(slot * REMOTE_PARTS + part, v, v + n);
-      const source = g.getIndex()!.array;
-      for (let k = 0; k < source.length; k++) index[i + k] = source[k]! + v;
-      v += n;
-      i += source.length;
+    parts.forEach((roles, part) => {
+      roles.forEach((g, role) => {
+        if (!g) return;
+        const n = g.getAttribute("position").count;
+        position.set(g.getAttribute("position").array as Float32Array, v * 3);
+        normal.set(g.getAttribute("normal").array as Float32Array, v * 3);
+        color.set(g.getAttribute("color").array as Float32Array, v * 3);
+        glow.fill(ROLE_GLOW[role] ?? 0, v, v + n);
+        row.fill(slot * REMOTE_PARTS + part, v, v + n);
+        const source = g.getIndex()!.array;
+        for (let k = 0; k < source.length; k++) index[i + k] = source[k]! + v;
+        v += n;
+        i += source.length;
+      });
     })
   );
   const merged = new BufferGeometry();
   merged.setAttribute("position", new BufferAttribute(position, 3));
   merged.setAttribute("normal", new BufferAttribute(normal, 3));
   merged.setAttribute("color", new BufferAttribute(color, 3));
+  merged.setAttribute("aGlow", new BufferAttribute(glow, 1));
   merged.setAttribute("aRow", new BufferAttribute(row, 1));
   merged.setIndex(new BufferAttribute(index, 1));
   return merged;
 }
-
 const PARS = /* glsl */ `
 attribute float aRow;
+attribute float aGlow;
+varying float vGlow;
 uniform highp sampler2D uRemote;
 mat4 vilaRemote() {
   int r = int(aRow + 0.5);
@@ -93,6 +103,18 @@ mat4 vilaRemote() {
 
 function patch(shader: WebGLProgramParametersWithUniforms, texture: DataTexture, shadowPass: boolean) {
   shader.uniforms.uRemote = { value: texture };
+  if (!shadowPass) {
+    shader.uniforms.uTime = U.uTime;
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vGlow;\nuniform float uTime;")
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+        #ifdef USE_COLOR
+          totalEmissiveRadiance += vColor.rgb * vGlow * (0.75 + 0.25 * sin(uTime * 2.0));
+        #endif`
+      );
+  }
   shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\n${PARS}`);
   if (shadowPass) {
     shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", "vec3 transformed = (vilaRemote() * vec4(position, 1.0)).xyz;");
@@ -100,13 +122,13 @@ function patch(shader: WebGLProgramParametersWithUniforms, texture: DataTexture,
     shader.vertexShader = shader.vertexShader
       // Rigid parts: rotation and translation only, so the upper 3×3 turns normals correctly.
       .replace("#include <beginnormal_vertex>", "mat4 vilaPart = vilaRemote();\nvec3 objectNormal = mat3(vilaPart) * vec3(normal);")
-      .replace("#include <begin_vertex>", "vec3 transformed = (vilaPart * vec4(position, 1.0)).xyz;");
+      .replace("#include <begin_vertex>", "vec3 transformed = (vilaPart * vec4(position, 1.0)).xyz;\nvGlow = aGlow;");
   }
 }
 
 /** The surface and the shadow-depth materials of the remotes, reading the same texture. The caller disposes them. */
 export function remoteMaterials(texture: DataTexture): { surface: MeshStandardMaterial; depth: MeshDepthMaterial } {
-  const surface = new MeshStandardMaterial({ roughness: 0.85, vertexColors: true });
+  const surface = new MeshStandardMaterial({ roughness: 0.85, vertexColors: true, emissive: "#ffffff", emissiveIntensity: 0 });
   surface.onBeforeCompile = (shader) => patch(shader, texture, false);
   surface.customProgramCacheKey = () => "vila-remote";
   const depth = new MeshDepthMaterial();

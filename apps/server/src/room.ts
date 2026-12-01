@@ -26,6 +26,7 @@
  */
 import { MOTION } from "@vila/shared/game/motion";
 import { DEFAULT_LOOK, type Look } from "@vila/shared/game/cosmetics";
+import type { FullSkinRef } from "@vila/shared/game/full-skins";
 import {
   decodeClient,
   type Pose,
@@ -61,6 +62,9 @@ interface Member {
   allowance: number;
   look: Look;
   lookDirty: boolean;
+  /** Full-body skin (IMPL-0040); null means the ordinary avatar. */
+  skin: FullSkinRef | null;
+  skinDirty: boolean;
   /** Time of the last real activity (see the module comment). */
   activeAt: number;
   /** Times of this connection's ["m", …] requests in the last minute (at most `REMOVE_MAX_PER_MINUTE`). */
@@ -113,6 +117,8 @@ export class RoomState {
       allowance: MOVE_ALLOWANCE_CAP,
       look: DEFAULT_LOOK,
       lookDirty: false,
+      skin: null,
+      skinDirty: false,
       activeAt: Math.min(activeAt, now),
       removals: [],
     });
@@ -173,6 +179,12 @@ export class RoomState {
       m.activeAt = now;
       return "ok";
     }
+    if (msg.t === "f") {
+      m.skin = msg.skin;
+      m.skinDirty = true;
+      m.activeAt = now;
+      return "ok";
+    }
     const pose = msg.pose;
     // Anti-teleport: refill the allowance for the time elapsed since the last pose, then spend the step on it.
     if (m.placed) {
@@ -204,6 +216,16 @@ export class RoomState {
       const custom = Object.keys(DEFAULT_LOOK).some((k) => m.look[k as keyof Look] !== DEFAULT_LOOK[k as keyof Look]);
       if (all ? custom : m.lookDirty) out.push({ id, look: m.look });
       if (!all) m.lookDirty = false;
+    }
+    return out;
+  }
+
+  /** Skins changed since the last call (`all` = every non-null skin, for a newcomer). */
+  flushSkins(all = false): Array<{ id: number; skin: FullSkinRef | null }> {
+    const out: Array<{ id: number; skin: FullSkinRef | null }> = [];
+    for (const [id, m] of this.members) {
+      if (all ? m.skin !== null : m.skinDirty) out.push({ id, skin: m.skin });
+      if (!all) m.skinDirty = false;
     }
     return out;
   }

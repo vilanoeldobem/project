@@ -58,6 +58,9 @@ não muda nenhum modelo.
   em mostrar "Visual pago" com prévia; a decisão do repositório vence e a diferença fica registrada no PR. Se o dono
   liberar a vitrine, o rótulo é "Visual pago" e o cartão é prévia, nunca compra.
 - Doação não dá cosmético, XP, missão ou vantagem. Nenhum item é recompensa de doação.
+- **Skins completas** (IMPL-0040) são um catálogo à parte, com seis segmentos, preço em reais, Pix pela AbacatePay e
+  direito no servidor. Elas não usam `unlock.kind: "paid"`, não entram nos dez slots e são vendidas na aba Aparência,
+  nunca por um lojista; as regras acima continuam valendo para as camadas.
 
 ## 6. Auditoria
 

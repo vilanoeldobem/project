@@ -14,8 +14,10 @@ import { byCategory } from "../scene/gen/catalog";
 import type { Category, GenModel, Generator } from "../scene/gen/types";
 import { refineBuilding } from "../scene/gen/refine";
 import { Voxels } from "../scene/Voxels";
+import { NATIVE_FULL_SKINS, type FullSkinDefinition } from "@vila/shared/game/full-skins";
+import { fullSkinRig } from "../scene/models";
 
-const CATEGORIES: Category[] = ["props", "saga", "houses", "civic", "characters", "animals", "cosmetics"];
+const CATEGORIES: Array<Category | "skins"> = ["props", "saga", "houses", "civic", "characters", "animals", "cosmetics", "skins"];
 const SEEDS = Array.from({ length: 8 }, (_, i) => `gallery-${i}`);
 const SPACING = 3.6;
 
@@ -56,41 +58,83 @@ function Row({ g, row }: { g: Generator; row: number }) {
   );
 }
 
+function SkinModel({ def }: { def: FullSkinDefinition }) {
+  const rig = useMemo(() => fullSkinRig(def), [def]);
+  const props = { skin: true, emissive: def.emissive, glow: def.glow };
+  return (
+    <>
+      <group position={[0, rig.rig.headY, 0]}><Voxels voxels={rig.head} size={rig.size} {...props} /></group>
+      <group><Voxels voxels={rig.torso} size={rig.size} {...props} /></group>
+      <group position={[rig.rig.legLX, rig.rig.hipY, 0]}><Voxels voxels={rig.legL} size={rig.size} {...props} /></group>
+      <group position={[rig.rig.legRX, rig.rig.hipY, 0]}><Voxels voxels={rig.legR} size={rig.size} {...props} /></group>
+      <group position={[rig.rig.armLX, rig.rig.shoulderY, 0]}><Voxels voxels={rig.armL} size={rig.size} {...props} /></group>
+      <group position={[rig.rig.armRX, rig.rig.shoulderY, 0]}><Voxels voxels={rig.armR} size={rig.size} {...props} /></group>
+      {rig.attachments.map((a) => (
+        <group key={a.id} position={a.pivot}><Voxels voxels={a.voxels} size={a.size} {...props} /></group>
+      ))}
+    </>
+  );
+}
+
+function SkinRow({ focus }: { focus: string | null }) {
+  const skins = focus ? NATIVE_FULL_SKINS.filter((skin) => skin.slug === focus) : NATIVE_FULL_SKINS;
+  return (
+    <>
+      {skins.map((skin, i) => (
+        <Turntable key={skin.slug} x={(i - (skins.length - 1) / 2) * SPACING} z={0}>
+          <group scale={focus ? 1.3 : 0.9}><SkinModel def={skin} /></group>
+        </Turntable>
+      ))}
+    </>
+  );
+}
+
 export function Gallery() {
-  const initial = (new URLSearchParams(location.search).get("cat") as Category) ?? "props";
-  const [cat, setCat] = useState<Category>(CATEGORIES.includes(initial) ? initial : "props");
-  const gens = byCategory(cat);
+  const params = new URLSearchParams(location.search);
+  const initial = params.get("cat") ?? "props";
+  const focus = params.get("skin");
+  const [cat, setCat] = useState<Category | "skins">(CATEGORIES.includes(initial as Category) ? (initial as Category) : "props");
+  const gens = cat === "skins" ? [] : byCategory(cat);
   const rows = useMemo(
     () =>
-      gens.map((g) => {
-        const counts = SEEDS.map((s) => measure(g.generate(s).voxels));
-        return { g, voxels: Math.max(...counts.map((c) => c.voxels)), faces: Math.max(...counts.map((c) => c.faces)) };
-      }),
-    [gens]
+      cat === "skins"
+        ? (focus ? NATIVE_FULL_SKINS.filter((skin) => skin.slug === focus) : NATIVE_FULL_SKINS).map((skin) => {
+            const counts = [...Object.values(skin.parts), ...skin.attachments.map((a) => a.voxels)]
+              .map((part) => measure(part as never));
+            return {
+              g: { id: skin.slug, name: skin.name } as Generator,
+              voxels: counts.reduce((n, c) => n + c.voxels, 0),
+              faces: counts.reduce((n, c) => n + c.faces, 0),
+            };
+          })
+        : gens.map((g) => {
+            const counts = SEEDS.map((s) => measure(g.generate(s).voxels));
+            return { g, voxels: Math.max(...counts.map((c) => c.voxels)), faces: Math.max(...counts.map((c) => c.faces)) };
+          }),
+    [cat, focus, gens]
   );
   const [, tick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => tick((n) => n + 1), 1000); // refresh the perf line
     return () => clearInterval(id);
   }, []);
-  const depth = Math.max(1, gens.length) * SPACING;
+  const depth = Math.max(1, cat === "skins" ? 1 : gens.length) * SPACING;
   // Frame the whole grid: distance follows the larger of its depth and its width.
   const reach = Math.max(depth, SEEDS.length * SPACING * 0.85);
-  const budget = BUDGETS[cat];
+  const single = cat === "skins" && Boolean(focus);
+  const budget = cat === "skins" ? { voxels: 2200, faces: 500 } : BUDGETS[cat];
   return (
     <div className="gallery">
       <Canvas
         shadows
-        camera={{ position: [3, reach * 0.75 + 5, depth / 2 + reach + 6], fov: 40 }}
-        onCreated={({ camera }) => camera.lookAt(3, 0, depth / 2 - SPACING / 2)}
+        camera={single ? { position: [0, 4.2, 12.5], fov: 35 } : { position: [3, reach * 0.75 + 5, depth / 2 + reach + 6], fov: 40 }}
+        onCreated={({ camera }) => (single ? camera.lookAt(0, 2.1, 0) : camera.lookAt(3, 0, depth / 2 - SPACING / 2))}
       >
         <RenderStats maxDpr={1.5} />
         <color attach="background" args={["#DCE7F0"]} />
         <hemisphereLight args={["#F3F5F7", "#7184A1", 1.6]} />
         <directionalLight position={[8, 14, 10]} intensity={2.2} castShadow />
-        {gens.map((g, i) => (
-          <Row key={g.id} g={g} row={i} />
-        ))}
+        {cat === "skins" ? <SkinRow focus={focus} /> : gens.map((g, i) => <Row key={g.id} g={g} row={i} />)}
       </Canvas>
       <aside className="gallery__panel">
         <nav>

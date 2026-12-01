@@ -43,16 +43,17 @@ const lookCode = (i) => {
 const looks = Array.from({ length: REMOTES }, (_, i) => lookCode(i));
 
 /** One scripted visitor: joins room 0, wears `look`, stands (or paces) at its place on a ring around the spawn. */
-function visitor(i, look) {
+function visitor(i, look, skin = null) {
   const angle = (i / REMOTES) * Math.PI * 2;
   const ring = 3 + (i % 3);
-  const v = { x: Math.cos(angle) * ring, z: Math.sin(angle) * ring + 18, look, ws: null, closed: null };
+  const v = { x: Math.cos(angle) * ring, z: Math.sin(angle) * ring + 18, look, skin, ws: null, closed: null };
   v.connect = () =>
     new Promise((resolve) => {
       const ws = new WebSocket(`${realtime}/room?i=0`, { headers: { Origin: new URL(url).origin } });
       v.ws = ws;
       ws.onopen = () => {
         v.wear(v.look);
+        if (v.skin) v.wearSkin(v.skin);
         resolve();
       };
       ws.onclose = (e) => (v.closed = e.code);
@@ -62,6 +63,10 @@ function visitor(i, look) {
     v.look = l;
     if (v.ws?.readyState === 1) v.ws.send(JSON.stringify(["k", l]));
   };
+  v.wearSkin = (skin) => {
+    v.skin = skin;
+    if (v.ws?.readyState === 1) v.ws.send(JSON.stringify(["f", skin, "native"]));
+  };
   v.step = (t) => {
     if (v.ws?.readyState !== 1) return;
     const pace = i % 2 ? Math.sin(t / 5) * 0.8 : 0;
@@ -70,8 +75,8 @@ function visitor(i, look) {
   return v;
 }
 
-async function room(lookOf) {
-  const crowd = Array.from({ length: REMOTES }, (_, i) => visitor(i, lookOf(i)));
+async function room(lookOf, skinOf = () => null) {
+  const crowd = Array.from({ length: REMOTES }, (_, i) => visitor(i, lookOf(i), skinOf(i)));
   for (const v of crowd) await v.connect();
   let t = 0;
   const timer = setInterval(() => crowd.forEach((v) => v.step(++t)), 200);
@@ -140,6 +145,16 @@ async function open(name) {
   const page = await open("shared");
   const shared = await measure(page, "39 shared looks");
   if (shared.calls !== stats["39 distinct looks"].calls) errors.push(`shared: ${shared.calls} calls, distinct looks ${stats["39 distinct looks"].calls}; they should match`);
+  await page.close();
+  await crowd.leave();
+}
+
+// Premium full-body skins (IMPL-0040): all 39 remotes wear one native skin; draw calls stay one merged mesh.
+{
+  const crowd = await room(() => looks[0], () => "full_royal_elf");
+  const page = await open("skins");
+  const skins = await measure(page, "39 full-body skins");
+  if (skins.calls !== stats["39 distinct looks"].calls) errors.push(`skins: ${skins.calls} calls, default room ${stats["39 distinct looks"].calls}; they should match`);
   await page.close();
   await crowd.leave();
 }

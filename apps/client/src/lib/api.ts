@@ -1,6 +1,7 @@
 /** Client for the HTTP API Worker (docs/reference/api.md). Public reads resolve to `null`; writes throw `ApiError`. */
 import { ApiError } from "@vila/shared/accounts/errors";
 import type { DonationTargetKind, DonationView, NgoPaymentMethod, TitleProgress } from "@vila/shared/donations/contract";
+import type { FullSkinDefinition, SkinVfx } from "@vila/shared/game/full-skins";
 
 import { SERVICES } from "./services";
 
@@ -161,3 +162,43 @@ export const fetchDonationStatus = (id: string, refresh = false) => getJson<{ do
 export const simulatePixDonation = (id: string) => postJson<{ donation: Donation }>(`/donations/${encodeURIComponent(id)}/simulate`, {});
 export const recordDonationRedirect = (ngoId: string) => postJson<{ url: string; tracked: boolean; titleCredit: "none" }>("/donations/redirect", { ngoId });
 export const fetchMyTitle = () => getJson<MyTitle>("/donations/my-title", "include");
+
+/* --------------------------------------------------------------- full-body skins (IMPL-0040) */
+
+export interface SkinSummary {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  isPaid: boolean;
+  tier: "mythic";
+  vfxPreset: SkinVfx;
+  assetHash: string | null;
+  builtin: boolean;
+}
+
+export interface SkinPurchase {
+  id: string;
+  skinId: string;
+  slug: string;
+  name: string;
+  amountCents: number;
+  status: "creating" | "pending" | "unknown" | "failed" | "paid" | "refunded" | "under_dispute" | "expired" | "cancelled";
+  brCode: string | null;
+  brCodeBase64: string | null;
+  expiresAt: string | null;
+  paidAt: string | null;
+  devMode: boolean;
+  createdAt: string;
+}
+
+export const fetchSkins = () => getJson<{ skins: SkinSummary[] }>("/skins");
+export const fetchSkinAsset = (slug: string, hash: string) =>
+  getJson<FullSkinDefinition>(`/skins/${encodeURIComponent(slug)}/asset?v=${encodeURIComponent(hash)}`);
+export const fetchMySkins = () => getJson<{ owned: string[] }>("/me/skins", "include");
+export const createSkinPurchase = (slug: string, body: { accountId: string; idempotencyKey: string }) =>
+  postJson<{ purchase: SkinPurchase }>(`/me/skins/${encodeURIComponent(slug)}/purchase`, body);
+export const fetchSkinPurchase = (id: string, refresh = false) =>
+  getJson<{ purchase: SkinPurchase }>(`/me/skins/purchases/${encodeURIComponent(id)}${refresh ? "?refresh=1" : ""}`, "include");
+export const simulateSkinPurchase = (id: string) => postJson<{ purchase: SkinPurchase }>(`/me/skins/purchases/${encodeURIComponent(id)}/simulate`, {});

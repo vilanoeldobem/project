@@ -100,9 +100,17 @@ describe("worker /api", () => {
     const e = { ...env(), ALLOWED_ORIGINS: "https://play.example" };
     const ok = await handleApi(new Request("https://vila.test/health", { headers: { Origin: "https://play.example" } }), e);
     expect(ok.headers.get("Access-Control-Allow-Origin")).toBe("https://play.example");
+    expect(ok.headers.get("Access-Control-Allow-Methods")).toContain("PATCH");
     const bad = await handleApi(new Request("https://vila.test/health", { headers: { Origin: "https://evil.example" } }), e);
     expect(bad.headers.get("Access-Control-Allow-Origin")).toBeNull();
     const pre = await handleApi(new Request("https://vila.test/lots", { method: "OPTIONS", headers: { Origin: "https://play.example" } }), e);
     expect(pre.status).toBe(204);
+  });
+
+  it("advertises skins and checkout from the flags alone", async () => {
+    const config = async (extra: Env) => (await (await get("/config", { ...env(), ...extra })).json()) as Record<string, unknown>;
+    expect(await config({ SKINS_ENABLED: "true", SKIN_PURCHASES_ENABLED: "true" })).toMatchObject({ skins: true, skinPurchases: true });
+    expect(await config({ SKINS_ENABLED: "true", SKIN_PURCHASES_ENABLED: "false" })).toMatchObject({ skins: true, skinPurchases: false });
+    expect(await config({ SKINS_ENABLED: "false", SKIN_PURCHASES_ENABLED: "true" })).toMatchObject({ skins: false, skinPurchases: false });
   });
 });

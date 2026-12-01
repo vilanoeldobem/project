@@ -11,6 +11,8 @@ import type { ApplicationDetail, Me, NgoPayment, UserSummary } from "@vila/share
 import type { ApplicationFile } from "@vila/shared/accounts/files";
 import { BLOCK_MESSAGE_ERROR } from "@vila/shared/accounts/moderation";
 
+import type { AdminSkin, AdminSkinPurchase } from "../lib/api";
+
 import { dateTime } from "../lib/format";
 import type { UserAction } from "../lib/moderation";
 
@@ -20,6 +22,7 @@ import { NgoPaymentConfig, PaidByDestination, previewOf } from "./Donations";
 import { Lots, LotTable } from "./Lots";
 import { Pending } from "./Pending";
 import { Shell } from "./Shell";
+import { PurchaseTable, SkinEditor, SkinTable, SkinUpload, Skins, uploadProblem } from "./Skins";
 import { Blocked, NotAdmin, SignIn } from "./SignIn";
 import { Flags, System } from "./System";
 import { focusAfterAction, SanctionsNote, UserConfirmation, Users, UserTable } from "./Users";
@@ -144,7 +147,7 @@ describe("shell", () => {
         <p>conteúdo</p>
       </Shell>
     );
-    for (const [href, label] of [["#/applications", "Candidaturas"], ["#/lots", "ONGs e terrenos"], ["#/audit", "Auditoria"], ["#/users", "Usuários e permissões"], ["#/system", "Sistema"], ["#/pending", "Pendentes"]])
+    for (const [href, label] of [["#/applications", "Candidaturas"], ["#/lots", "ONGs e terrenos"], ["#/skins", "Skins"], ["#/audit", "Auditoria"], ["#/users", "Usuários e permissões"], ["#/system", "Sistema"], ["#/pending", "Pendentes"]])
       expect(page).toContain(`href="${href}"`), expect(page).toContain(`>${label}</a>`);
     expect(page).toContain('<nav class="menu" aria-label="Seções">');
     expect(page).toContain('<a href="#/audit" aria-current="page">Auditoria</a>');
@@ -185,6 +188,7 @@ describe("sections with accounts off", () => {
       ["applications", html(<Applications locked />)],
       ["audit", html(<Audit locked />)],
       ["users", html(<Users locked />)],
+      ["skins", html(<Skins locked skinsOn />)],
     ] as const) {
       expect([name, count(page, 'data-state="accounts-off"')]).toEqual([name, 1]);
       expect([name, page.includes("Contas desligadas")]).toEqual([name, true]);
@@ -739,5 +743,123 @@ describe("donations in the dashboard (IMPL-0023, PROPOSTA)", () => {
         />
       )
     ).not.toContain('data-action="payment-config"');
+  });
+});
+
+describe("skins in the dashboard (IMPL-0040)", () => {
+  const skin = (over: Partial<AdminSkin>): AdminSkin => ({
+    id: "00000000-0000-4000-8000-000000000101",
+    slug: "full_royal_elf",
+    name: "Elfo Real da Oficina",
+    description: "Túnica verde, detalhes dourados e um gorro com sino.",
+    priceCents: 2990,
+    isPaid: true,
+    isActive: true,
+    tier: "mythic",
+    vfxPreset: "sparks",
+    assetHash: null,
+    builtin: true,
+    purchases: 3,
+    entitlements: 2,
+    ...over,
+  });
+  const NATIVE = skin({});
+  const CUSTOM = skin({
+    id: "00000000-0000-4000-8000-000000000106",
+    slug: "full_custom_fixture",
+    name: "Skin de Teste",
+    priceCents: 0,
+    isPaid: false,
+    isActive: false,
+    vfxPreset: "none",
+    assetHash: "0123456789abcdef",
+    builtin: false,
+    purchases: 0,
+    entitlements: 0,
+  });
+  const purchase = (over: Partial<AdminSkinPurchase>): AdminSkinPurchase => ({
+    id: "00000000-0000-4000-8000-000000000901",
+    nickname: "ana_lima",
+    skinSlug: "full_royal_elf",
+    skinName: "Elfo Real da Oficina",
+    amountCents: 2990,
+    status: "paid",
+    createdAt: "2026-11-30T12:00:00.000Z",
+    paidAt: "2026-11-30T12:01:00.000Z",
+    ...over,
+  });
+
+  it("shows the honest locked and skins-off states, with nothing to act on and no request", () => {
+    const locked = html(<Skins locked skinsOn />);
+    expect(count(locked, 'data-state="accounts-off"')).toBe(1);
+    expect(locked).toContain("Contas desligadas");
+    expect([count(locked, "<button"), count(locked, "<table"), locked.includes("Carregando")]).toEqual([0, 0, false]);
+    const off = html(<Skins locked={false} skinsOn={false} accountId={ADMIN.id} />);
+    expect(count(off, 'data-state="skins-off"')).toBe(1);
+    expect(off).toContain("SKINS_ENABLED");
+    expect(off).not.toMatch(/<button|<table|<input|Carregando/);
+  });
+
+  it("has an explicit empty catalogue and lists every row with price, state, origin, VFX and purchases", () => {
+    const empty = html(<SkinTable rows={[]} selectedId={null} onSelect={() => {}} />);
+    expect(empty).toContain('data-state="empty"');
+    expect(empty).toContain("Nenhuma skin cadastrada");
+    expect(empty).not.toContain("<table");
+    const page = html(<SkinTable rows={[NATIVE, CUSTOM]} selectedId={NATIVE.id} onSelect={() => {}} />);
+    expect(count(page, '<tr role="row" data-row=')).toBe(2);
+    for (const text of ["Elfo Real da Oficina", "full_royal_elf", "R$ 29,90", "Paga", "Ativa", "Nativa", "Faíscas", "Skin de Teste", "full_custom_fixture", "R$ 0,00", "Grátis", "Inativa", "Personalizada", "Nenhum"]) expect(page).toContain(text);
+    expect(page).toContain('data-label="Compras">3<');
+    expect(page).toContain('data-label="Acessos">2<');
+    expect(page).toContain('data-label="Acessos">—<');
+    expect(page).toContain('aria-pressed="true"');
+    expect(page).toContain(">Fechar</button>");
+    expect(page).not.toContain("Excluir");
+  });
+
+  it("edits a native skin from its local definition, with no delete, and offers delete only for a custom one", () => {
+    const native = html(<SkinEditor skin={NATIVE} accountId={ADMIN.id} onSaved={() => {}} onDeleted={() => {}} />);
+    expect(native).toContain('class="skin-preview" data-skin="full_royal_elf"');
+    expect(native).toContain("Skin nativa: não pode ser excluída.");
+    expect(native).not.toContain("Excluir skin");
+    expect(native).toContain("R$ 29,90 · 2990 centavos");
+    expect(native).toMatch(/<button type="button" class="btn btn--primary">Salvar alterações<\/button>/);
+    for (const option of ["Nenhum", "Faíscas", "Faíscas douradas", "Neve", "Geada", "Poeira estelar"]) expect(native).toContain(`>${option}</option>`);
+    const custom = html(<SkinEditor skin={CUSTOM} accountId={ADMIN.id} onSaved={() => {}} onDeleted={() => {}} />);
+    expect(custom).toContain(">Excluir skin</button>");
+    expect(custom).not.toContain("Skin nativa: não pode ser excluída.");
+    expect(custom).toContain("Carregando…");
+  });
+
+  it("uploads .vox or .json into an inactive draft and publishes only after the preview", () => {
+    const page = html(<SkinUpload accountId={ADMIN.id} onSaved={() => {}} />);
+    expect(page).toContain('accept=".vox,.json,application/json"');
+    expect(page).toContain("criada <strong>inativa</strong>");
+    expect(page).toContain("Preço ainda inválido.");
+    expect(page).not.toContain('data-action="skin-draft"');
+    expect(page).toMatch(/<button type="button" class="btn btn--primary" disabled="">Enviar e criar rascunho<\/button>/);
+    const file = new File(["x"], "skin.json", { type: "application/json" });
+    expect(uploadProblem(null, "full_x", "Nome", "", 0, false)).toContain("Escolha um arquivo");
+    expect(uploadProblem(new File(["x"], "skin.png"), "full_x", "Nome", "", 0, false)).toContain(".vox ou .json");
+    expect(uploadProblem(new File([new Uint8Array(2 * 1024 * 1024 + 1)], "skin.vox"), "full_x", "Nome", "", 0, false)).toContain("2 MiB");
+    expect(uploadProblem(file, "X", "Nome", "", 0, false)).toContain("3 a 40");
+    expect(uploadProblem(file, "full_x", "", "", 0, false)).toContain("nome");
+    expect(uploadProblem(file, "full_x", "Nome", "", null, false)).toContain("preço");
+    expect(uploadProblem(file, "full_x", "Nome", "", 199, true)).toContain("R$ 2,00");
+    expect(uploadProblem(file, "full_x", "Nome", "Descrição", 199, false)).toBe("");
+  });
+
+  it("lists purchases for reconciliation without an e-mail and without any action", () => {
+    const empty = html(<PurchaseTable rows={[]} />);
+    expect(empty).toContain('data-state="empty"');
+    expect(empty).not.toContain("<table");
+    const rows = [purchase({}), purchase({ id: "00000000-0000-4000-8000-000000000902", nickname: "bia", status: "pending", paidAt: null })];
+    const page = html(<PurchaseTable rows={rows} />);
+    expect(page).toContain("Elfo Real da Oficina");
+    expect(page).toContain("@ana_lima");
+    expect(page).toContain("@bia");
+    expect(page).toContain("R$ 29,90");
+    expect(page).toContain("Paga");
+    expect(page).toContain("Aguardando pagamento");
+    expect(page).not.toMatch(/@example\.com|mailto:|<button|<a /);
   });
 });

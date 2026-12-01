@@ -1021,3 +1021,22 @@ body:has(.modflag) .hud { padding-top: calc(env(safe-area-inset-top, 0px) + 30px
  */
 .hud :focus-visible,
 .panel :focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; box-shadow: 0 0 0 6px var(--focus-halo); }
+
+/* Premium full-body skins (IMPL-0040) */
+.skin-shop { margin: 0 0 14px; }
+.skin-shop h3 { margin: 0 0 4px; color: var(--pine); }
+.skin-purchase {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--sheet-line);
+  border-radius: 12px;
+  background: var(--cream);
+}
+.skin-purchase h3 { margin-top: 0; color: var(--pine); }
+.skin-purchase__qr {
+  display: block;
+  width: min(220px, 70vw);
+  height: auto;
+  margin: 8px auto;
+  image-rendering: pixelated;
+}

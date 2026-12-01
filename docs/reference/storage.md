@@ -1,6 +1,6 @@
 # Armazenamento (D1 e R2)
 
-> **Status:** Implementado, contas desligadas em produção · **Versão do software:** 0.5.0 · **Schema D1 no código:** v16 ·
+> **Status:** Implementado, contas desligadas em produção · **Versão do software:** 0.9.0 · **Schema D1 no código:** v17 ·
 > **Atualizado em:** 2026-11-19
 > **Fonte de verdade:** `migrations/`, `apps/api/wrangler.jsonc`, `apps/api/src/{auth,session,progress,ngo,admin,files,ngo-photos,media-storage,ngo-withdrawal,account-moderation,presence-moderation,donations,abacatepay}.ts`
 
@@ -12,8 +12,8 @@ tabelas da `0013` e a coluna da `0014` só são lidas pelas rotas de doação, d
 deve corresponder ao código publicado. Migrations locais: `pnpm db:migrate:local`; remotas: `pnpm --filter @vila/api db:migrate:remote`
 (com autorização).
 
-Arquivos das candidaturas de ONG (logo e documentos) ficam fora do D1, num bucket R2 privado: ver
-[§ 5](#5-arquivos-no-r2-impl-0017).
+Arquivos das candidaturas de ONG (logo e documentos) e o JSON normalizado das skins completas ficam fora do D1, no
+mesmo bucket R2 privado: ver [§ 5](#5-arquivos-no-r2-impl-0017).
 
 ## 1. Migrations
 
@@ -35,8 +35,9 @@ Arquivos das candidaturas de ONG (logo e documentos) ficam fora do D1, num bucke
 | `0014_pending_event_hold_reason.sql` | coluna `abacatepay_pending_events.hold_reason` (`no_donation`/`transition_refused`): por que um evento do webhook espera (**PROPOSTA**, [IMPL-0028](../decisions/0028-donation-durable-intent.md)); aditiva, com padrão `no_donation` para as linhas da 0013; **não aplicada no remoto** |
 | `0015_village_growth.sql` | a Vila em quatro anéis ([IMPL-0031](../decisions/0031-village-rings-zoning-civic-buildings-and-boards.md), **PROPOSTA**): acrescenta a `lots` os 85 terrenos dos anéis (`ring1-01`…`ring4-30`, `street` = id do anel, todos `available`) e semeia `residential_plots` de novo (112 → 23 linhas; a tabela não tem posse nem é referenciada). Não toca nos doze terrenos da praça. Só estrutura do mundo; requer a 0012; **não aplicada no remoto** |
 | `0016_application_history_index.sql` | índice por `ngos.updated_at` e `ngos.id` para percorrer o histórico administrativo de candidaturas |
+| `0017_skins.sql` | skins completas premium ([IMPL-0040](../decisions/0040-paid-full-body-skins.md)): `skins` (cinco nativas pagas a R$ 29,90, VFX e hash), `user_skin_entitlements` e `skin_purchases` (Pix, idempotência, estados); aditiva, requer `users`; **não aplicada no remoto** |
 
-Esta versão contém 0001–0016, sem lacunas. A 0006 mantém o contrato canônico de arquivos; a 0007 acrescenta a
+Esta versão contém 0001–0017, sem lacunas. A 0006 mantém o contrato canônico de arquivos; a 0007 acrescenta a
 galeria e os guardas de conciliação; a 0008 protege a gravação concorrente de progresso; a 0009 registra as
 retiradas; a 0010 acrescenta o bloqueio de conta e os bilhetes de moderação; a 0011 acrescenta as doações e a
 conciliação com a AbacatePay, sem tocar nas tabelas existentes; a 0012 move os terrenos de ONG para a fachada da

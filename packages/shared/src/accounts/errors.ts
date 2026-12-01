@@ -48,13 +48,31 @@ const ERROR_TEXT: Record<string, string> = {
   global_donation_not_configured: "A instituição parceira da doação global ainda não foi configurada.",
   invalid_donation_amount: "O valor da doação precisa ser um número inteiro entre R$ 2,00 e R$ 50.000,00.",
   // Durable creation intent (IMPL-0028, PROPOSTA).
-  invalid_idempotency_key: "Não foi possível identificar este pedido de doação. Atualize a página e tente de novo.",
+  invalid_idempotency_key: "Não foi possível identificar este pedido. Atualize a página e tente de novo.",
   idempotency_key_reused: "Este pedido de doação já foi feito com outros dados. Se precisar, comece um novo pedido.",
   donation_in_progress: "Estamos gerando o código Pix deste pedido. Aguarde alguns segundos e tente de novo.",
   donation_not_confirmed: "Não conseguimos confirmar o código Pix agora. Tente de novo em instantes para retomar este mesmo pedido.",
   donation_intent_unknown: "Não conseguimos confirmar este pedido de doação. Ele não será cobrado de novo por aqui. Se precisar, comece um novo pedido.",
   donation_intent_failed: "Não foi possível gerar o código Pix deste pedido. Se precisar, comece um novo pedido.",
   subaccounts_unavailable:"A AbacatePay ainda não habilitou subcontas nesta conta. Peça a ativação ao suporte e informe o ID da subconta no painel.",
+  // Premium full-body skins and their Pix checkout (IMPL-0040).
+  skins_disabled: "As skins completas ainda não estão disponíveis.",
+  skin_not_found: "Skin não encontrada.",
+  skin_free: "Esta skin é gratuita; não é preciso comprar.",
+  invalid_skin: "O arquivo da skin não é válido.",
+  invalid_slug: "Use de 3 a 40 letras minúsculas, números ou _ no identificador da skin.",
+  skin_exists: "Já existe uma skin com este identificador.",
+  skin_builtin: "As skins nativas não podem ser excluídas.",
+  skin_has_purchases: "Esta skin já tem compras ou jogadores com acesso e não pode ser excluída.",
+  skin_file_required: "Escolha um arquivo .vox ou .json.",
+  skin_file_too_large: "O arquivo da skin deve ter no máximo 2 MiB.",
+  skin_file_type: "Envie um arquivo .vox ou .json.",
+  skin_asset_unavailable: "O arquivo desta skin está indisponível.",
+  skin_bucket_unavailable: "O armazenamento das skins está indisponível.",
+  skin_purchase_disabled: "A compra de skins não está disponível agora.",
+  idempotency_conflict: "Este pedido de compra já foi feito com outros dados. Se precisar, comece um novo pedido.",
+  purchase_not_found: "Compra não encontrada.",
+  purchase_unknown: "Não conseguimos confirmar uma compra anterior desta skin. Ela não será cobrada de novo por aqui.",
 };
 
 /** The sentence to show for a failed call (UI copy, pt-BR). */

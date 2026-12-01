@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { DEFAULT_LOOK } from "@vila/shared/game/cosmetics";
 import { MOTION } from "@vila/shared/game/motion";
-import { ACTIVE_MESSAGE, encodeLook, encodePose, encodeRemove, REMOVE_MAX_PER_MINUTE, REMOVE_MIN_INTERVAL_MS, ROOM_CAPACITY } from "@vila/shared/net/protocol";
+import { ACTIVE_MESSAGE, encodeFullSkin, encodeLook, encodePose, encodeRemove, REMOVE_MAX_PER_MINUTE, REMOVE_MIN_INTERVAL_MS, ROOM_CAPACITY } from "@vila/shared/net/protocol";
 import { DEFAULT_IDLE_TIMEOUT_SECONDS, type Env, idleTimeoutMs } from "./env";
 import { handle } from "./handler";
 import { MOVE_ALLOWANCE_CAP, RoomState, WALK_RATE } from "./room";
 
 const pose = (x: number, z: number, yaw = 0, speed = 0) => encodePose({ x, z, yaw, speed });
+const SECOND = 1000;
 
 describe("room occupancy units", () => {
   it("counts each live connection in its room, including overlapping reconnects", () => {
@@ -413,5 +414,31 @@ describe("looks", () => {
     ])
       expect(r.accept(a, bad, 0), bad).toBe("dropped");
     expect(r.flushLooks()).toEqual([]);
+  });
+});
+
+describe("full-body skins in the room (IMPL-0040)", () => {
+  const skin = { slug: "full_royal_elf", hash: "native" };
+
+  it("stores, flushes and clears one skin, and replays only non-null skins to a newcomer", () => {
+    const r = new RoomState();
+    const a = r.join(0)!, b = r.join(0)!;
+    expect(r.accept(a, encodeFullSkin(skin), 0)).toBe("ok");
+    expect(r.flushSkins()).toEqual([{ id: a, skin }]);
+    expect(r.flushSkins()).toEqual([]);
+    expect(r.flushSkins(true)).toEqual([{ id: a, skin }]);
+    expect(r.accept(a, encodeFullSkin(null), SECOND)).toBe("ok");
+    expect(r.flushSkins()).toEqual([{ id: a, skin: null }]);
+    expect(r.flushSkins(true)).toEqual([]);
+    expect(r.activeAt(b)).toBe(0);
+  });
+
+  it("treats a malformed skin reference as junk, not activity", () => {
+    const r = new RoomState();
+    const a = r.join(0)!;
+    r.flushSkins();
+    expect(r.accept(a, '["f","bad"]', SECOND)).toBe("dropped");
+    expect(r.activeAt(a)).toBe(0);
+    expect(r.flushSkins()).toEqual([]);
   });
 });

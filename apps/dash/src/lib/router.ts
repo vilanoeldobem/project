@@ -1,5 +1,5 @@
 /**
- * Tiny hash router (no dependency): `#/applications`, `#/applications/<uuid>`, `#/lots`, `#/audit`, `#/users`,
+ * Tiny hash router (no dependency): `#/applications`, `#/applications/<uuid>`, `#/lots`, `#/skins`, `#/audit`, `#/users`,
  * `#/system`, `#/pending`. The hash keeps every screen on the single HTML document (`/`), whose headers are the
  * ones that matter (security-headers.ts). The list of sections is PROPOSTA: the product owner asked for the
  * backoffice, not for this exact menu (IMPL-0015).
@@ -12,7 +12,7 @@ import { useEffect, useState } from "react";
 import { isId } from "./ids";
 import { splitLoginFragment } from "./login-token";
 
-export type Section = "applications" | "lots" | "audit" | "users" | "system" | "pending";
+export type Section = "applications" | "lots" | "skins" | "audit" | "users" | "system" | "pending";
 
 export type Route =
   | { section: Exclude<Section, "applications"> }
@@ -26,6 +26,7 @@ export type Route =
 export const SECTIONS: ReadonlyArray<{ section: Section; label: string }> = [
   { section: "applications", label: "Candidaturas" },
   { section: "lots", label: "ONGs e terrenos" },
+  { section: "skins", label: "Skins" },
   { section: "audit", label: "Auditoria" },
   { section: "users", label: "Usuários e permissões" },
   { section: "system", label: "Sistema" },

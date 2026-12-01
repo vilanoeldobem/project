@@ -20,7 +20,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 
-import { CLOSE_ABUSE, CLOSE_FULL, CLOSE_IDLE, CLOSE_REMOVED, encodeServer, TICK_MS } from "@vila/shared/net/protocol";
+import { CLOSE_ABUSE, CLOSE_FULL, CLOSE_IDLE, CLOSE_REMOVED, encodeServer, SKIN_CAP, TICK_MS } from "@vila/shared/net/protocol";
 import { type Env, idleTimeoutMs, presenceModerationEnabled } from "./env";
 import { consumeTicket, REMOVAL_WARMUP_MS } from "./moderation";
 import { type RemovalRequest, RoomState } from "./room";
@@ -76,9 +76,10 @@ export class VillageRoom extends DurableObject<Env> {
     }
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ id, room, seen: now } satisfies Attachment);
-    server.send(encodeServer({ t: "w", id, room }));
+    server.send(encodeServer({ t: "w", id, room, caps: [SKIN_CAP] }));
     server.send(encodeServer({ t: "s", tick: now, poses: this.state.flush(now, true) }));
     for (const { id: who, look } of this.state.flushLooks(true)) server.send(encodeServer({ t: "k", id: who, look }));
+    for (const { id: who, skin } of this.state.flushSkins(true)) server.send(encodeServer({ t: "f", id: who, skin }));
     this.startTicking();
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -187,6 +188,7 @@ export class VillageRoom extends DurableObject<Env> {
     const poses = this.state.flush(now);
     if (poses.length) this.broadcast(encodeServer({ t: "s", tick: now, poses }));
     for (const { id, look } of this.state.flushLooks()) this.broadcast(encodeServer({ t: "k", id, look }));
+    for (const { id, skin } of this.state.flushSkins()) this.broadcast(encodeServer({ t: "f", id, skin }));
   }
 
   /**

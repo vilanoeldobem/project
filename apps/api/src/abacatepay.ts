@@ -141,6 +141,8 @@ export interface PixCharge {
   platformFeeCents: number | null;
   devMode: boolean;
   expiresAt: string | null;
+  /** The caller's id for the charge (donations: the intent; skins: the purchase), when the provider echoes it. */
+  externalId?: string | null;
 }
 
 const text = (value: unknown): string | null => (typeof value === "string" && value ? value : null);
@@ -159,6 +161,7 @@ function chargeView(data: Record<string, unknown>): PixCharge {
     platformFeeCents: cents(data.platformFee),
     devMode: data.devMode === true,
     expiresAt: text(data.expiresAt),
+    externalId: text(data.externalId),
   };
 }
 
@@ -230,6 +233,39 @@ export async function createPixCharge(
     return chargeView(answer);
   } catch {
     // A success without a charge id: the provider may hold a charge the Vila cannot name.
+    throw new ChargeCreationError(true);
+  }
+}
+
+/** The configuration a direct sale needs: the API key only (there is no sub-account and no split). */
+export function assertSaleConfig(env: Env): void {
+  if (!env.ABACATEPAY_API_KEY) throw new HttpError(503, "payment_provider_unavailable");
+}
+
+/** A Pix charge paid to the Vila itself, with no split (a full-body skin sale). */
+export async function createPixSale(
+  env: Env,
+  input: { amountCents: number; description: string; externalId: string; metadata: Record<string, string> }
+): Promise<PixCharge> {
+  assertSaleConfig(env);
+  const data: Record<string, unknown> = {
+    amount: input.amountCents,
+    expiresIn: 3600,
+    description: input.description.slice(0, 140),
+    externalId: input.externalId,
+    metadata: input.metadata,
+  };
+  let answer: Record<string, unknown>;
+  try {
+    answer = await callProvider(env, "POST", "/transparents/create", { method: "PIX", data });
+  } catch (error) {
+    if (!(error instanceof ProviderError)) throw error;
+    // A 4xx is a refusal; no answer, a timeout or a 5xx may have created the charge.
+    throw new ChargeCreationError(error.status === 0 || error.status >= 500);
+  }
+  try {
+    return chargeView(answer);
+  } catch {
     throw new ChargeCreationError(true);
   }
 }

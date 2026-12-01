@@ -12,6 +12,7 @@ import { DEFAULT_LOOK, type Look, SLOTS } from "@vila/shared/game/cosmetics";
 import { sim } from "../game/sim";
 import { useVila } from "../game/store";
 import { SERVICES } from "../lib/services";
+import type { FullSkinRef } from "@vila/shared/game/full-skins";
 import {
   ACTIVE_MESSAGE,
   ACTIVE_MS,
@@ -19,12 +20,16 @@ import {
   CLOSE_IDLE,
   CLOSE_REMOVED,
   decodeServer,
+  encodeFullSkin,
   encodeLook,
   encodePose,
   MAX_ROOMS,
   type PoseEntry,
   SEND_MS,
+  SKIN_CAP,
 } from "@vila/shared/net/protocol";
+
+import { useSkins } from "../game/skins";
 
 /** Interpolation delay: ~1.5 server ticks. */
 const DELAY_MS = 150;
@@ -69,13 +74,22 @@ export interface Remote {
   speed: number;
   /** Walk-cycle phase, advanced by the distance walked on screen. */
   walk: number;
-  /** Cosmetic look (IMPL-0010) and its key for grouping instanced draws. */
+  /** Cosmetic look (IMPL-0010), full-body skin (IMPL-0040) and their key for grouping merged draws. */
   look: Look;
+  skin: FullSkinRef | null;
   lookKey: string;
 }
 
-export const lookKey = (l: Look) => SLOTS.map((s) => l[s]).join("|");
+/** One remote's complete wear; a full skin wins over the ten cosmetic slots. */
+export interface Wear {
+  look: Look;
+  skin: FullSkinRef | null;
+}
+
+export const lookKey = (l: Look, skin: FullSkinRef | null = null) =>
+  SLOTS.map((s) => l[s]).join("|") + (skin ? `#${skin.slug}:${skin.hash}` : "");
 const DEFAULT_KEY = lookKey(DEFAULT_LOOK);
+const DEFAULT_WEAR: Wear = { look: DEFAULT_LOOK, skin: null };
 
 /**
  * "idle": paused for inactivity (IMPL-0014); the next click, tap or key reconnects. "removed": an administrator
@@ -110,29 +124,45 @@ export function onPresenceEvent(listener: (e: PresenceEvent) => void): () => voi
   return () => void listeners.delete(listener);
 }
 
-/** `looks`: distinct looks currently worn by others (one instanced group each). */
-export const useNet = create<{ status: NetStatus; others: number; looks: Record<string, Look> }>(() => ({
+/** `wears`: distinct looks/skins currently worn by others (one merged group each). */
+export const useNet = create<{ status: NetStatus; others: number; wears: Record<string, Wear> }>(() => ({
   status: "off",
   others: 0,
-  looks: { [DEFAULT_KEY]: DEFAULT_LOOK },
+  wears: { [DEFAULT_KEY]: DEFAULT_WEAR },
 }));
 
-/** Looks that arrived before the first pose of that visitor. */
-const pendingLooks = new Map<number, Look>();
+/** Wear that arrived before the first pose of that visitor. */
+const pendingWears = new Map<number, Partial<Wear>>();
 
-function refreshLooks() {
-  const looks: Record<string, Look> = { [DEFAULT_KEY]: DEFAULT_LOOK };
-  for (const r of remotes.values()) looks[r.lookKey] = r.look;
-  const prev = useNet.getState().looks;
-  if (Object.keys(prev).sort().join() !== Object.keys(looks).sort().join()) useNet.setState({ looks });
+function refreshWears() {
+  const wears: Record<string, Wear> = { [DEFAULT_KEY]: DEFAULT_WEAR };
+  for (const r of remotes.values()) wears[r.lookKey] = { look: r.look, skin: r.skin };
+  const prev = useNet.getState().wears;
+  if (Object.keys(prev).sort().join() !== Object.keys(wears).sort().join()) useNet.setState({ wears });
 }
 
 export function setRemoteLook(id: number, look: Look) {
   const r = remotes.get(id);
-  if (!r) return void pendingLooks.set(id, look);
+  if (!r) {
+    const pending = pendingWears.get(id) ?? {};
+    pendingWears.set(id, { ...pending, look });
+    return;
+  }
   r.look = look;
-  r.lookKey = lookKey(look);
-  refreshLooks();
+  r.lookKey = lookKey(look, r.skin);
+  refreshWears();
+}
+
+export function setRemoteSkin(id: number, skin: FullSkinRef | null) {
+  const r = remotes.get(id);
+  if (!r) {
+    const pending = pendingWears.get(id) ?? {};
+    pendingWears.set(id, { ...pending, skin });
+    return;
+  }
+  r.skin = skin;
+  r.lookKey = lookKey(r.look, skin);
+  refreshWears();
 }
 
 export const remotes = new Map<number, Remote>();
@@ -149,11 +179,13 @@ export function ingestSnapshot(poses: PoseEntry[], tick: number, selfId: number 
     if (id === selfId) continue;
     let r = remotes.get(id);
     if (!r) {
-      const look = pendingLooks.get(id) ?? DEFAULT_LOOK;
-      pendingLooks.delete(id);
-      r = { id, samples: [], x, z, yaw, speed, walk: 0, look, lookKey: lookKey(look) };
+      const pending = pendingWears.get(id);
+      pendingWears.delete(id);
+      const look = pending?.look ?? DEFAULT_LOOK;
+      const skin = pending?.skin ?? null;
+      r = { id, samples: [], x, z, yaw, speed, walk: 0, look, skin, lookKey: lookKey(look, skin) };
       remotes.set(id, r);
-      refreshLooks();
+      refreshWears();
     }
     r.samples.push({ t: tick - age, x, z, yaw, speed });
     if (r.samples.length > HISTORY) r.samples.shift();
@@ -165,8 +197,8 @@ export function ingestSnapshot(poses: PoseEntry[], tick: number, selfId: number 
 /** Drops every remote and the clock estimate (disconnect, tests). */
 export function resetRemotes() {
   remotes.clear();
-  pendingLooks.clear();
-  useNet.setState({ looks: { [DEFAULT_KEY]: DEFAULT_LOOK } });
+  pendingWears.clear();
+  useNet.setState({ wears: { [DEFAULT_KEY]: DEFAULT_WEAR } });
   offset = null;
   useNet.setState({ others: 0 });
 }
@@ -248,15 +280,23 @@ export function connectPresence(): () => void {
   let sendTimer: ReturnType<typeof setInterval> | null = null;
   let pingTimer: ReturnType<typeof setInterval> | null = null;
   let last = "";
+  /** The room understands ["f", …] (welcome capability), and the full skin last sent. */
+  let skinCaps = false;
+  let sentSkin = "";
   /** When the room last heard activity from here (pose, look or ["a"]). */
   let toldAt = 0;
   const tell = (msg: string) => {
     ws?.send(msg);
     toldAt = Date.now();
   };
-  // Re-send the look whenever the person changes it (the room relays it to everyone else).
+  // Re-send the look and the full skin whenever the person changes one (the room relays it).
   const offLook = useVila.subscribe((s, prev) => {
     if (s.look !== prev.look && ws?.readyState === WebSocket.OPEN) tell(encodeLook(s.look));
+    if (s.fullSkinId !== prev.fullSkinId && skinCaps && ws?.readyState === WebSocket.OPEN) {
+      const ref = useSkins.getState().fullSkinRef();
+      const msg = encodeFullSkin(ref);
+      if (msg !== sentSkin) (sentSkin = msg), tell(msg);
+    }
   });
 
   const clear = () => {
@@ -321,6 +361,12 @@ export function connectPresence(): () => void {
       if (m.t === "w") {
         selfId = m.id;
         tries = 0;
+        skinCaps = Boolean(m.caps?.includes(SKIN_CAP));
+        if (skinCaps) {
+          const msg = encodeFullSkin(useSkins.getState().fullSkinRef());
+          sentSkin = msg;
+          tell(msg);
+        }
         link = {
           room: m.room,
           selfId: m.id,
@@ -331,16 +377,20 @@ export function connectPresence(): () => void {
       } else if (m.t === "s") ingestSnapshot(m.poses, m.tick, selfId);
       else if (m.t === "k") {
         if (m.id !== selfId) setRemoteLook(m.id, m.look);
+      } else if (m.t === "f") {
+        if (m.id !== selfId) setRemoteSkin(m.id, m.skin);
       } else if (m.t === "l") {
         remotes.delete(m.id);
-        pendingLooks.delete(m.id);
+        pendingWears.delete(m.id);
         useNet.setState({ others: remotes.size });
-        refreshLooks();
+        refreshWears();
         emit({ type: "left", id: m.id });
       } else if (m.t === "m") emit({ type: "removal", target: m.target, ok: m.ok });
     };
     ws.onopen = () => {
       last = "";
+      skinCaps = false;
+      sentSkin = "";
       tell(encodeLook(useVila.getState().look));
       sendTimer = setInterval(() => {
         const p = sim.pose;

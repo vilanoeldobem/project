@@ -144,3 +144,19 @@ h1:focus { outline: none; }
 @media (prefers-reduced-motion: no-preference) {
   .btn, .row, .menu a { transition: background-color 0.12s ease; }
 }
+
+/* Full-body skin preview (IMPL-0040): a 2D canvas painted by lib/skin-preview.ts, no image or third party. */
+.skin-preview { margin: 12px 0; }
+.skin-preview__canvas {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1 / 1;
+  background: color-mix(in srgb, var(--pine) 8%, var(--cream));
+  border: 2px solid var(--line);
+  border-radius: 10px;
+  touch-action: none;
+  cursor: grab;
+}
+.skin-preview__canvas:active { cursor: grabbing; }
+.skin-preview__hint { max-width: 360px; font-size: 0.85rem; color: var(--muted); }

@@ -3,6 +3,7 @@ import { BufferAttribute, BufferGeometry, Color, type Group, type InstancedMesh,
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { foliageMaterial, idleMaterial, lightsMaterial, solidMaterial, windowMaterial } from "./environment/materials";
+import { SKIN_MATERIAL } from "./skinMaterials";
 import { meshVoxels } from "./mesher";
 import type { Voxel } from "./models";
 import type { CasterPart } from "./shadowCasters";
@@ -33,6 +34,8 @@ interface Props {
   idle?: boolean;
   /** Draws every role with this material instead of the shared ones (the avatar's see-through outline). */
   material?: Material;
+  /** Premium skin: use the metal/fresnel solid and the stronger pulsing lights. */
+  skin?: boolean;
   /** A large static block: it casts a shadow only while the shadow of one of these parts is seen (`useShadowCasters`). */
   casters?: readonly CasterPart[];
   /** false: no ambient occlusion (refined buildings). */
@@ -118,7 +121,7 @@ export function voxelGeometries(
  * Draws a voxel model as merged, face-culled, ambient-occluded meshes (see `mesher.ts`): one draw call
  * per material role, and per role for all `placements` together.
  */
-export function Voxels({ voxels, size = 1, emissive = [], glow = [], sway = [], castShadow = true, placements, idle = false, material, casters, ao }: Props) {
+export function Voxels({ voxels, size = 1, emissive = [], glow = [], sway = [], castShadow = true, placements, idle = false, material, skin = false, casters, ao }: Props) {
   const group = useRef<Group>(null);
   const geometries = useMemo(
     () => voxelGeometries(voxels, size, { emissive, glow, sway, idle: idle && !material, ao }),
@@ -135,10 +138,11 @@ export function Voxels({ voxels, size = 1, emissive = [], glow = [], sway = [], 
         const geometry = geometries[i];
         if (!geometry) return null;
         const cast = castShadow && role !== "lights" && role !== "glow";
+        const roleMaterial = material ?? (role === "solid" && idle ? idleMaterial : skin ? SKIN_MATERIAL[role] : MATERIAL[role]);
         return placements ? (
-          <Instanced key={role} geometry={geometry} material={material ?? (role === "solid" && idle ? idleMaterial : MATERIAL[role])} placements={placements} castShadow={cast} />
+          <Instanced key={role} geometry={geometry} material={roleMaterial} placements={placements} castShadow={cast} />
         ) : (
-          <mesh key={role} geometry={geometry} material={material ?? (role === "solid" && idle ? idleMaterial : MATERIAL[role])} castShadow={cast && !material} receiveShadow={!material} renderOrder={material ? 5 : 0} />
+          <mesh key={role} geometry={geometry} material={roleMaterial} castShadow={cast && !material} receiveShadow={!material} renderOrder={material ? 5 : 0} />
         );
       })}
     </group>

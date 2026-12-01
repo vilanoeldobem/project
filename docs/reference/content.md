@@ -143,7 +143,9 @@ categoria, "Em uso", o requisito exato dos itens fechados, "Equipar", o inventá
 gratuitos") e "Só o que eu tenho". A loja continua **fechada** e nada é vendido; o provador é grátis. As 20 prévias
 pagas do catálogo ficam **ocultas** até a PEN-022 (decisão de 14/11/2026, `SHOW_PAID_PREVIEWS = false`): oito cartões
 gratuitos por categoria, sem selo "Pago", "Ver compra" ou texto de compra; a presença recusa um visual com item pago.
-A compra paga é o D21/PEN-022. O teste da
+As **skins completas** são um catálogo separado (IMPL-0040): cinco personagens inteiros pagos, vendidos por Pix pela
+AbacatePay na aba Aparência, com direito no servidor e checkout real; não são camadas de dez slots e não mudam a regra
+acima. O teste da
 P08 é `apps/client/scripts/verify-shop.mjs`. Os geradores `hat`/`scarf`/`sweater` da tabela da seção 3 são só da galeria de
 desenvolvimento; o catálogo usa os modelos explícitos desta seção.
 

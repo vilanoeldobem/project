@@ -19,6 +19,7 @@ import type {
 } from "@vila/shared/accounts/contract";
 import { ApiError } from "@vila/shared/accounts/errors";
 import type { DonationView, NgoPaymentMethod } from "@vila/shared/donations/contract";
+import type { FullSkinDefinition, SkinVfx } from "@vila/shared/game/full-skins";
 
 import { isId } from "./ids";
 
@@ -45,6 +46,9 @@ export interface Config {
   moderation?: Partial<ModerationConfig>;
   /** Donations and the AbacatePay reconciliation (IMPL-0023, PROPOSTA); absent on an older API (= off). */
   donations?: boolean;
+  /** Premium full-body skins and their Pix checkout (IMPL-0040); absent on an older API (= off). */
+  skins?: boolean;
+  skinPurchases?: boolean;
   [flag: string]: unknown;
 }
 
@@ -118,6 +122,36 @@ export interface Page<T> {
   next: string | null;
 }
 
+/** A skin as the admin routes return it (IMPL-0040): a row plus its purchase and entitlement counts. */
+export interface AdminSkin {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  isPaid: boolean;
+  isActive: boolean;
+  tier: string;
+  vfxPreset: SkinVfx;
+  /** null for a native skin; the R2 hash of a custom asset otherwise. */
+  assetHash: string | null;
+  builtin: boolean;
+  purchases: number;
+  entitlements: number;
+}
+
+/** A Pix purchase of a skin, as the admin list returns it: the nickname, never the e-mail. */
+export interface AdminSkinPurchase {
+  id: string;
+  nickname: string;
+  skinSlug: string;
+  skinName: string;
+  amountCents: number;
+  status: string;
+  createdAt: string;
+  paidAt: string | null;
+}
+
 const pageQuery = (before?: string) => (before ? `?before=${encodeURIComponent(before)}` : "");
 
 /**
@@ -162,6 +196,23 @@ export function createApi(base: string, fetcher: typeof fetch = fetch, onError: 
     return (await res.json().catch(() => ({}))) as T;
   }
 
+  /** Multipart upload: the browser sets the boundary, so `Content-Type` is never written here. */
+  async function upload<T>(path: string, form: FormData): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetcher(`${base}${path}`, { method: "POST", credentials: "include", headers: { Accept: "application/json" }, body: form });
+    } catch {
+      throw new ApiError(0, "network");
+    }
+    if (!res.ok) {
+      const data = (await res.json().catch(() => ({}))) as { error?: string; fields?: Record<string, string> };
+      const error = new ApiError(res.status, data.error ?? "unknown", data.fields);
+      onError(error);
+      throw error;
+    }
+    return (await res.json().catch(() => ({}))) as T;
+  }
+
   return {
     health: () => call<Health>("GET", "/health"),
     /** Global donation and provider settings (IMPL-0023; only when `/config` says `donations`). */
@@ -192,6 +243,20 @@ export function createApi(base: string, fetcher: typeof fetch = fetch, onError: 
     registerExternalProof: (body: { accountId: string; ngoId: string; amountCents: number; proofReference: string; note?: string }) =>
       call<{ donation: DonationRow }>("POST", "/admin/donations/external-proof", body),
     config: () => call<Config>("GET", "/config"),
+    /** Admin catalogue of full-body skins (IMPL-0040), with purchase and entitlement counts. */
+    adminSkins: () => call<{ skins: AdminSkin[] }>("GET", "/admin/skins"),
+    /** The normalized definition to preview; native skins are rendered from `NATIVE_FULL_SKINS` here instead. */
+    adminSkinPreview: async (id: string) => call<{ skin: AdminSkin; definition: FullSkinDefinition | null }>("GET", `/admin/skins/${segment(id)}/preview`),
+    /** Creates an inactive draft from a `.vox` or `.json` file; publishing is a separate PATCH after the preview. */
+    createSkin: (form: FormData) => upload<{ skin: AdminSkin; definition: FullSkinDefinition }>("/admin/skins", form),
+    updateSkin: async (id: string, body: { name?: string; description?: string; priceCents?: number; isPaid?: boolean; isActive?: boolean; vfxPreset?: SkinVfx }) =>
+      call<{ skin: AdminSkin }>("PATCH", `/admin/skins/${segment(id)}`, body),
+    deleteSkin: async (id: string) => {
+      await call<unknown>("DELETE", `/admin/skins/${segment(id)}`);
+      return null;
+    },
+    /** Latest 50 skin purchases, for reconciliation: nickname, amount and status only. */
+    adminSkinPurchases: () => call<{ purchases: AdminSkinPurchase[] }>("GET", "/admin/skins/purchases"),
     lots: () => call<{ lots: Lot[] }>("GET", "/lots"),
     adminLots: () => call<{ lots: AdminLot[] }>("GET", "/admin/lots"),
     requestLink: (email: string) => call<{ ok: true; devLink?: string }>("POST", "/auth/link", { email }),
