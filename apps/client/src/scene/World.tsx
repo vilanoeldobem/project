@@ -16,6 +16,7 @@ import { GroundDetail } from "./GroundDetail";
 import { VillageLife } from "./Life";
 import { ModerationMarker } from "./ModerationMarker";
 import { Player } from "./Player";
+import { QuestMarkers } from "./QuestMarkers";
 import { RemotePlayers } from "./RemotePlayers";
 import { RenderStats } from "./RenderStats";
 import { ShadowCulling } from "./ShadowCulling";
@@ -62,6 +63,7 @@ export function World({ lots, onCanvas }: { lots: Record<string, LotInfo>; onCan
         <ChristmasTree />
         <DonationLectern />
         <QuestNpcs />
+        <QuestMarkers />
         <QuestItems />
         <Lamps />
         <LightStrings />
