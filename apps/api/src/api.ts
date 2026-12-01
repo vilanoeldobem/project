@@ -61,7 +61,7 @@ import { getOwnNgoProfile, profileTableMissing, publishNgoProfile } from "./ngo-
 import { readiness } from "./readiness";
 import { residentialPlots, residentialPlotsEnabled } from "./residential-plots";
 import { decidePhoto, deleteOwnPhoto, listPhotos, pendingPhotos, photoContent, uploadPhoto } from "./ngo-photos";
-import { withdrawNgo } from "./ngo-withdrawal";
+import { setNgoPublication, withdrawNgo } from "./ngo-withdrawal";
 import { consumeTicket, issueTicket } from "./presence-moderation";
 
 import { rehearsesAccountActions } from "./session";
@@ -250,7 +250,8 @@ async function lots(env: Env): Promise<LotRow[] | null> {
        (SELECT COALESCE(SUM(d.amount_cents), 0) FROM donations d WHERE d.ngo_id = n.id AND d.status = 'paid') END`;
   const query = (logo: string, total: string, profiles: boolean) =>
     env.DB!.prepare(
-      `SELECT l.id, l.street, l.slot, l.x, l.z, l.state,
+      `SELECT l.id, l.street, l.slot, l.x, l.z,
+              CASE WHEN n.status = 'published' AND l.state = 'under_review' THEN 'reserved' ELSE l.state END AS state,
               CASE WHEN n.status = 'published' AND l.state = 'published' THEN n.id END AS ngo_id,
               CASE WHEN n.status = 'published' AND l.state = 'published' THEN n.name END AS ngo_name,
               CASE WHEN n.status = 'published' AND l.state = 'published' THEN
@@ -479,6 +480,8 @@ async function accountRoute(request: Request, env: Env, url: URL): Promise<Respo
   if (logoRemoval && method === "POST") return removeLogoAdmin(request, env, logoRemoval[1]);
   const ngoWithdrawal = /^\/admin\/ngos\/([^/]+)\/withdraw$/.exec(pathname);
   if (ngoWithdrawal && method === "POST") return withdrawNgo(request, env, ngoWithdrawal[1]);
+  const ngoPublication = /^\/admin\/ngos\/([^/]+)\/publication$/.exec(pathname);
+  if (ngoPublication && method === "POST") return setNgoPublication(request, env, ngoPublication[1]);
   const m = ADMIN_APP.exec(pathname);
   if (m && method === "GET" && !m[2]) return getApplicationAdmin(request, env, m[1]);
   if (m && method === "POST" && m[2]) return decide(request, env, m[1]);

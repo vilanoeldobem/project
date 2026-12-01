@@ -46,13 +46,19 @@ export interface NgoRow {
   updated_at: string;
   withdrawal_reason?: string | null;
   withdrawn_at?: string | null;
+  publication_paused?: number;
 }
 
 /**
  * Approval remains historical; the ledger supplies the effective private status in the same snapshot. Needs
  * migration 0009: without it the signed-in routes answer 503 schema_outdated (api.ts). Never use it in a public route.
  */
-export const APPLICATION_QUERY = `SELECT n.*, w.reason AS withdrawal_reason, w.withdrawn_at
+export const PUBLICATION_PAUSED = `n.status='published'
+  AND EXISTS (SELECT 1 FROM lots l WHERE l.ngo_id=n.id AND l.state='under_review')
+  AND NOT EXISTS (SELECT 1 FROM lots l WHERE l.ngo_id=n.id AND l.state='published')`;
+
+export const APPLICATION_QUERY = `SELECT n.*, w.reason AS withdrawal_reason, w.withdrawn_at,
+  (${PUBLICATION_PAUSED}) AS publication_paused
   FROM ngos n LEFT JOIN ngo_withdrawals w ON w.ngo_id = n.id`;
 
 export const applicationView = (r: NgoRow) => ({
@@ -71,7 +77,7 @@ export const applicationView = (r: NgoRow) => ({
   tags: JSON.parse(r.tags ?? "[]") as string[],
   projects: JSON.parse(r.projects ?? "[]") as NgoApplication["projects"],
   lotId: r.requested_lot_id,
-  status: r.withdrawn_at ? "withdrawn" : r.status,
+  status: r.withdrawn_at ? "withdrawn" : r.publication_paused ? "unpublished" : r.status,
   revision: r.revision,
   reviewNote: r.review_note,
   createdAt: r.created_at,
@@ -99,7 +105,8 @@ export async function applicationSnapshot(env: Env, value: string, byOwner = fal
   const fileList = `COALESCE((SELECT json_group_array(json_object(
     'id',id,'kind',kind,'contentType',content_type,'size',size,'createdAt',created_at))
     FROM (SELECT * FROM ngo_files WHERE ngo_id = n.id ORDER BY kind = 'logo' DESC,created_at,id)), '[]')`;
-  const query = (files: string) => env.DB!.prepare(`SELECT n.*, w.reason AS withdrawal_reason, w.withdrawn_at, ${files} AS file_snapshot
+  const query = (files: string) => env.DB!.prepare(`SELECT n.*, w.reason AS withdrawal_reason, w.withdrawn_at,
+    (${PUBLICATION_PAUSED}) AS publication_paused, ${files} AS file_snapshot
     FROM ngos n LEFT JOIN ngo_withdrawals w ON w.ngo_id = n.id
     WHERE ${byOwner ? "n.applicant_id" : "n.id"} = ? ORDER BY n.created_at DESC LIMIT 1`)
     .bind(value).first<NgoRow & { file_snapshot: string }>();

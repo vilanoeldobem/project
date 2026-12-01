@@ -330,6 +330,7 @@ kbd {
 .map-dot[data-state="available"] { fill: var(--cream); }
 .map-dot[data-state="unknown"] { fill: #cfc6b4; }
 .map-dot[data-state="application_sent"], .map-dot[data-state="under_review"] { fill: var(--gold); }
+.map-dot[data-state="reserved"] { fill: var(--gravel, #bba783); }
 .map-dot[data-state="published"] { fill: var(--leaf); }
 .map-dot[data-state="shop"] { fill: var(--red); }
 .map-dot[data-kind="plot"] { fill: #cbb894; stroke-width: 0.6; }
@@ -353,6 +354,7 @@ kbd {
 .map-swatch[data-state="published"] { background: var(--leaf); }
 .map-swatch[data-state="available"] { background: var(--cream); }
 .map-swatch[data-state="under_review"] { background: var(--gold); }
+.map-swatch[data-state="reserved"] { background: var(--gravel, #bba783); }
 .map-swatch[data-state="shop"] { background: var(--red); }
 .map-swatch[data-state="plot"] { background: #d5c4a2; }
 .map-swatch[data-state="civic"] { background: #6f8fb3; border-radius: 3px; }

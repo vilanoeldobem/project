@@ -14,7 +14,7 @@ export interface Indicator {
   detail?: string;
 }
 
-export type LotState = "available" | "application_sent" | "under_review" | "published";
+export type LotState = "available" | "application_sent" | "under_review" | "reserved" | "published";
 
 export interface LotInfo {
   id: string;

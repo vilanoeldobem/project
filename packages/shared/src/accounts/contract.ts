@@ -54,7 +54,7 @@ export interface Me {
   blocked?: AccountBlock;
 }
 
-export const APPLICATION_STATUSES = ["submitted", "under_review", "changes_requested", "published", "rejected", "withdrawn"] as const;
+export const APPLICATION_STATUSES = ["submitted", "under_review", "changes_requested", "published", "unpublished", "rejected", "withdrawn"] as const;
 export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
 
 /** State names are PROPOSTA (IMPL-0011); the labels are UI copy. */
@@ -63,6 +63,7 @@ export const STATUS_LABEL: Record<ApplicationStatus, string> = {
   under_review: "Em análise",
   changes_requested: "Ajustes solicitados",
   published: "Aprovada e publicada",
+  unpublished: "Aprovada e despublicada",
   rejected: "Não aprovada",
   withdrawn: "Retirada da Vila",
 };
@@ -148,6 +149,7 @@ export interface ApplicationDetail {
 }
 
 export type ReviewAction = "start_review" | "approve" | "request_changes" | "reject";
+export type NgoPublicationAction = "publish" | "unpublish";
 
 /** The three DEC-015 checks the admin ticked before approving (recorded in the audit). */
 export interface EligibilityChecks {

@@ -1,16 +1,16 @@
 /**
- * verify-withdrawal.mjs — withdraws a published NGO through the dashboard in a real Chrome (playwright-core +
- * system Chrome), at desktop size, then reads the result again at phone size (IMPL-0020, PROPOSTA). Local
+ * verify-withdrawal.mjs — tests unpublishing, republishing and withdrawing an approved NGO in real Chrome
+ * (playwright-core + system Chrome), at desktop and phone sizes. Local
  * simulators and synthetic data only; fails on console/page errors and on any request to a third party.
  *
  * It checks: the action is offered only on the published organisation, starts disabled, names the text as the
  * message the organisation reads and asks for an explicit confirmation; after the withdrawal the detail shows the
- * status, the message sent and the audit line and offers no action; the list filter, the freed lot and the
- * feature flag on the system screen agree.
+ * status, the message sent and the audit line; the list filter, the freed lot and the flag agree.
+ * A mobile admin then chooses another available lot and republishes the same NGO.
  *
  * The sign-in itself is not exercised here (apps/client/scripts/verify-accounts.mjs covers it): a transport
  * bridge sends the dashboard's API calls to the local API with the synthetic admin session of the seed. It lets
- * through reads and exactly one write, the withdrawal.
+ * through reads and writes to the two publication endpoints of the synthetic NGO.
  *
  * Needs:
  *   - the local API of `apps/api/scripts/verify-withdrawal.mjs`, freshly seeded and started with
@@ -40,6 +40,7 @@ const NGO = "f1000000-0000-4000-8000-000000000005";
 const NAME = "Synthetic published NGO";
 const MESSAGE = "Synthetic message to the organisation, written in the dashboard";
 const WITHDRAW = `/admin/ngos/${NGO}/withdraw`;
+const PUBLICATION = `/admin/ngos/${NGO}/publication`;
 const WAIT = 30000;
 const errors = [];
 let writes = 0;
@@ -59,16 +60,16 @@ async function open(name, viewport, readOnly) {
     const cors = { "Access-Control-Allow-Origin": dash.origin, "Access-Control-Allow-Credentials": "true", Vary: "Origin" };
     if (method === "OPTIONS")
       return route.fulfill({ status: 204, headers: { ...cors, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" } });
-    const withdrawal = method === "POST" && url.pathname === WITHDRAW;
-    if (method !== "GET" && !(withdrawal && !readOnly)) {
+    const write = method === "POST" && [WITHDRAW, PUBLICATION].includes(url.pathname);
+    if (method !== "GET" && !(write && !readOnly)) {
       errors.push(`${name}: unexpected write ${method} ${url.pathname}`);
       return route.abort();
     }
-    if (withdrawal) writes++;
+    if (write) writes++;
     const response = await fetch(new URL(url.pathname + url.search, api), {
       method,
-      headers: { Origin: ALLOWED_ORIGIN, Cookie: SESSION, ...(withdrawal ? { "Content-Type": "application/json" } : {}) },
-      ...(withdrawal ? { body: request.postData() } : {}),
+      headers: { Origin: ALLOWED_ORIGIN, Cookie: SESSION, ...(write ? { "Content-Type": "application/json" } : {}) },
+      ...(write ? { body: request.postData() } : {}),
     });
     await route.fulfill({
       status: response.status,
@@ -106,7 +107,8 @@ async function assertWithdrawn(page, name) {
   assert.equal(await page.locator('[data-status="withdrawn"]').first().innerText(), "Retirada da Vila");
   assert.match(await notice.innerText(), /Mensagem enviada à organização/);
   assert.equal(await page.locator('[data-field="withdrawal-message"]').innerText(), MESSAGE);
-  assert.match(await page.locator(".history").innerText(), /Retirada da Vila pela administração · @withdrawal_1/);
+  assert.match(await page.locator(".history").innerText(), /Retirada da Vila pela administração · Terreno 4 · @withdrawal_1/);
+  await page.getByRole("button", { name: "Publicar novamente", exact: true }).waitFor();
   assert.equal(await page.locator('[data-action="withdraw"]').count(), 0);
   assert.equal(await page.getByRole("button", { name: /Retirar da Vila|Aprovar|Iniciar análise|Rejeitar|Pedir ajustes/ }).count(), 0);
   assert.equal(await page.locator("textarea").count(), 0);
@@ -131,22 +133,29 @@ try {
     await page.getByRole("link", { name: "Sistema", exact: true }).click();
     assert.equal(await page.locator('[data-flag="withdrawal"]').innerText(), "Ligado", "Start the local API with NGO_WITHDRAWAL_ENABLED:true");
     await openFromList(page, "Aprovada e publicada");
+    await page.getByRole("button", { name: "Despublicar", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "ONG despublicada" }).waitFor();
+    const reserved = (await (await fetch(new URL("/lots", api))).json()).lots.find((l) => l.id === "plaza-04");
+    assert.deepEqual([reserved.state, reserved.ngo_id], ["reserved", null]);
+    assert.equal((await fetch(new URL(`/ngos/${NGO}`, api))).status, 404);
+    await page.getByRole("button", { name: "Publicar novamente", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "ONG publicada na Vila" }).waitFor();
     const section = page.locator('[data-action="withdraw"]');
     await section.waitFor();
-    assert.match(await section.innerText(), /PROPOSTA \(IMPL-0020\)/);
+    assert.match(await section.innerText(), /A retirada libera o terreno/);
     assert.match(await section.innerText(), /Mensagem para a organização/);
     assert.match(await section.innerText(), /A organização lê este texto como foi escrito/);
     const button = section.getByRole("button", { name: "Retirar da Vila", exact: true });
     assert.equal(await button.isDisabled(), true, "the action must start disabled");
     await section.locator("textarea").fill(MESSAGE);
     assert.equal(await button.isDisabled(), true, "a message alone must not enable the action");
-    await section.getByLabel("Entendo que a retirada não pode ser desfeita pelo painel").check();
+    await section.getByLabel("Confirmo a liberação do terreno").check();
     assert.equal(await button.isDisabled(), false);
     await fits(page, "desktop");
     await button.click();
     await page.getByRole("status").filter({ hasText: "Retirada registrada" }).waitFor();
     await assertWithdrawn(page, "desktop");
-    assert.equal(writes, 1, "exactly one withdrawal request");
+    assert.equal(writes, 3, "exactly one request per action");
     await openFromList(page, "Retirada da Vila");
     await assertLotFree(page);
     // It left the "published" filter.
@@ -158,13 +167,20 @@ try {
   }
   await desktop.context.close();
 
-  // Phone: the same organisation, read only.
-  const mobile = await open("mobile", { width: 390, height: 844 }, true);
+  // Phone: re-publish the same organisation on another available lot.
+  const mobile = await open("mobile", { width: 390, height: 844 }, false);
   {
     const { page } = mobile;
     await openFromList(page, "Retirada da Vila");
     await assertWithdrawn(page, "mobile");
     await assertLotFree(page);
+    await openFromList(page, "Retirada da Vila");
+    const terrain = page.getByLabel("Terreno para republicar");
+    await terrain.locator('option[value="plaza-05"]').waitFor({ state: "attached" });
+    await terrain.selectOption("plaza-05");
+    await page.getByRole("button", { name: "Publicar novamente", exact: true }).click();
+    await page.getByRole("status").filter({ hasText: "ONG publicada na Vila no terreno 5" }).waitFor();
+    assert.match(await page.locator(".history").innerText(), /Publicada novamente pela administração · Terreno 5 · @withdrawal_1/);
     await fits(page, "mobile");
   }
   await mobile.context.close();
@@ -172,9 +188,10 @@ try {
   // What the public API says agrees with the screen.
   const lot = (await (await fetch(new URL("/lots", api))).json()).lots.find((l) => l.id === "plaza-04");
   assert.deepEqual([lot.state, lot.ngo_id, lot.ngo_name], ["available", null, null]);
-  assert.equal((await fetch(new URL(`/ngos/${NGO}`, api))).status, 404);
+  assert.equal((await fetch(new URL(`/ngos/${NGO}`, api))).status, 200);
+  assert.equal(writes, 4);
   assert.deepEqual(errors, []);
-  console.log("PASS: dashboard withdrawal (message to the organisation, confirmation, single request), withdrawn detail, filters and freed lot at desktop and phone sizes");
+  console.log("PASS: dashboard publication, unpublishing, withdrawal, terrain reassignment and retained history at desktop and phone sizes");
 } finally {
   await browser.close();
 }

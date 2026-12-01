@@ -17,15 +17,15 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { APPLICATION_STATUSES, type ApplicationDetail, type ApplicationStatus, lotNumber, type ReviewAction, STATUS_LABEL } from "@vila/shared/accounts/contract";
+import { APPLICATION_STATUSES, type ApplicationDetail, type ApplicationStatus, lotNumber, type NgoPublicationAction, type ReviewAction, STATUS_LABEL } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 import type { ApplicationFile } from "@vila/shared/accounts/files";
 import { NGO_SOCIAL_NETWORKS, NGO_TAGS, formatBrDate, type NgoSocialLinks, type NgoTag } from "@vila/shared/accounts/validate";
 
 import { downloadDocument } from "../lib/files";
 import { actionText, dateTime, FILE_TYPE_LABEL, fileSize } from "../lib/format";
-import { usePaged } from "../lib/hooks";
-import { logoRefusalText, sendDecision, sendLogoRemoval, sendWithdrawal } from "../lib/review";
+import { useLoad, usePaged } from "../lib/hooks";
+import { logoRefusalText, sendDecision, sendLogoRemoval, sendPublication, sendWithdrawal } from "../lib/review";
 import { hrefOf } from "../lib/router";
 import { api } from "../lib/services";
 import { AccountsOff, Confirmation, Field, Live, Notice, PageHead, Status } from "./common";
@@ -195,7 +195,7 @@ export function Review({
   onDetail: (d: ApplicationDetail) => void;
 }) {
   const [note, setNote] = useState("");
-  /** The admin confirmed that a withdrawal cannot be undone here. */
+  /** The admin confirmed that a withdrawal releases the terrain. */
   const [understood, setUnderstood] = useState(false);
   const [checks, setChecks] = useState({ cnpj: false, year: false, funds: false });
   const [checkedCheckout, setCheckedCheckout] = useState("");
@@ -252,6 +252,27 @@ export function Review({
     }
     setUnderstood(false);
     setBusy(false);
+  };
+  const changePublication = async (action: NgoPublicationAction, lotId?: string) => {
+    if (!accountId) return false;
+    setBusy(true);
+    setError("");
+    setFieldError("");
+    setDone("");
+    setUnderstood(false);
+    const result = await sendPublication(api, id, d, accountId, action, lotId);
+    if (result.ok) {
+      onDetail(result.detail);
+      setNote("");
+      setDone(action === "publish"
+        ? `ONG publicada na Vila no terreno ${lotNumber(result.detail.application.lotId)}.`
+        : "ONG despublicada. O terreno continua reservado.");
+    } else {
+      if (result.stale) onDetail(result.detail);
+      setError(errorText(result.error));
+    }
+    setBusy(false);
+    return result.ok;
   };
   const open = a.status === "submitted" || a.status === "under_review";
   const verified = checks.cnpj && checks.year && checks.funds && (checkout === null || checkoutVerified);
@@ -385,14 +406,32 @@ export function Review({
           {!verified && open && !deleting && <p className="muted">Aprovar após verificar os três requisitos.</p>}
         </>
       )}
-      {a.status === "published" && withdrawalOn && (
+      {withdrawalOn && (a.status === "published" || a.status === "unpublished" || a.status === "withdrawn") && (
+        <section aria-labelledby="publication-title">
+          <h2 id="publication-title">Publicação na Vila</h2>
+          {a.status === "withdrawn" ? (
+            <RepublishForm key={a.revision} previousLot={a.lotId} disabled={busy || deleting || !accountId}
+              onPublish={(lotId) => changePublication("publish", lotId)} />
+          ) : (
+            <>
+              <p>{a.status === "published"
+                ? "Despublicar esconde a casinha e mantém o terreno reservado para esta ONG."
+                : "A casinha está oculta e o terreno continua reservado para esta ONG."}</p>
+              <button className="btn" disabled={busy || deleting || !accountId}
+                onClick={() => void changePublication(a.status === "published" ? "unpublish" : "publish")}>
+                {a.status === "published" ? "Despublicar" : "Publicar novamente"}
+              </button>
+            </>
+          )}
+        </section>
+      )}
+      {(a.status === "published" || a.status === "unpublished") && withdrawalOn && (
         <section data-action="withdraw" aria-labelledby="withdraw-title">
           <h2 id="withdraw-title">Retirar da Vila</h2>
-          <Notice state="withdrawal-proposal" title="PROPOSTA (IMPL-0020): o que a retirada faz hoje" tone="warn">
+          <Notice state="withdrawal-confirmation" title="A retirada libera o terreno" tone="warn">
             <p>
-              A casa sai da Vila e o terreno fica disponível na hora. O painel não tem como desfazer: a organização não volta a ser publicada, a conta
-              do responsável não consegue enviar outra candidatura e o CNPJ continua em uso. Os arquivos e as fotos continuam guardados; o
-              responsável pode removê-los.
+              A casinha sai da Vila e outra ONG pode ocupar o terreno. A candidatura continua no painel, com seu histórico.
+              Para publicar novamente, escolha um terreno disponível.
             </p>
           </Notice>
           <Field
@@ -404,7 +443,7 @@ export function Review({
           </Field>
           <label className="check">
             <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />
-            Entendo que a retirada não pode ser desfeita pelo painel
+            Confirmo a liberação do terreno
           </label>
           <div className="actions">
             <button
@@ -421,7 +460,7 @@ export function Review({
       )}
       {a.status === "withdrawn" && (
         <Notice state="withdrawn" title="Retirada da Vila pela administração">
-          <p>A casa não aparece mais na Vila e o terreno foi liberado. Nenhuma decisão pode ser registrada e o painel não tem como desfazer a retirada.</p>
+          <p>A casa foi retirada e o terreno foi liberado.</p>
           {a.withdrawal && (
             <>
               <p>
@@ -444,7 +483,7 @@ export function Review({
           </p>
         )}
       </div>
-      <h2>Histórico da decisão</h2>
+      <h2>Histórico da candidatura</h2>
       <ol className="history">
         {d.history.map((h, i) => (
           <li key={i}>
@@ -460,6 +499,36 @@ export function Review({
         </div>
       )}
       <BackToList />
+    </>
+  );
+}
+
+function RepublishForm({ previousLot, disabled, onPublish }: {
+  previousLot: string;
+  disabled: boolean;
+  onPublish: (lotId: string) => Promise<boolean>;
+}) {
+  const { data, loading, error, reload } = useLoad(() => api.adminLots(), previousLot);
+  const [selection, setSelection] = useState("");
+  const lots = data?.lots.filter((lot) => lot.state === "available") ?? [];
+  const preferred = lots.find((lot) => lot.id === previousLot)?.id ?? "";
+  const selected = lots.some((lot) => lot.id === selection) ? selection : preferred;
+
+  return (
+    <>
+      <Live loading={loading} error={error} onRetry={reload}>
+        {data && !lots.length && <p>Nenhum terreno disponível para publicar.</p>}
+      </Live>
+      <Field label="Terreno para republicar">
+        <select value={selected} onChange={(event) => setSelection(event.target.value)} disabled={disabled || loading || !lots.length}>
+          <option value="" disabled>Selecione um terreno</option>
+          {lots.map((lot) => <option key={lot.id} value={lot.id}>Terreno {lotNumber(lot.id)}</option>)}
+        </select>
+      </Field>
+      <button className="btn" disabled={disabled || loading || !selected}
+        onClick={() => void onPublish(selected).then((ok) => { if (!ok) reload(); })}>
+        Publicar novamente
+      </button>
     </>
   );
 }

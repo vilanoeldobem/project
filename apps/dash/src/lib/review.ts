@@ -1,5 +1,5 @@
 /** Sending an admin decision, a withdrawal or a logo removal about the version of an application that is on screen (DEC-037). */
-import type { ApplicationDetail, ApplicationStatus, EligibilityChecks, ReviewAction } from "@vila/shared/accounts/contract";
+import type { ApplicationDetail, ApplicationStatus, EligibilityChecks, NgoPublicationAction, ReviewAction } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 
 import type { Api } from "./api";
@@ -32,7 +32,7 @@ export async function sendDecision(
 }
 
 /** Refusals of a withdrawal that mean the screen is out of date: read the application again. */
-const WITHDRAWAL_STALE = ["stale_revision", "account_deleting", "application_withdrawn", "bad_transition"];
+const PUBLICATION_STALE = ["stale_revision", "account_deleting", "application_withdrawn", "bad_transition", "lot_unavailable"];
 
 /**
  * Withdrawing the published NGO on screen (IMPL-0020, PROPOSTA). `message` goes to the organisation as written.
@@ -46,11 +46,31 @@ export async function sendWithdrawal(
   accountId: string,
   message: string
 ): Promise<DecisionResult> {
+  return sendPublicationChange(api, id, d, () => api.adminWithdraw(id, accountId, d.application.revision, message));
+}
+
+export async function sendPublication(
+  api: Pick<Api, "adminSetPublication" | "adminGet">,
+  id: string,
+  d: ApplicationDetail,
+  accountId: string,
+  action: NgoPublicationAction,
+  lotId?: string,
+): Promise<DecisionResult> {
+  return sendPublicationChange(api, id, d, () => api.adminSetPublication(id, accountId, d.application.revision, action, lotId));
+}
+
+async function sendPublicationChange(
+  api: Pick<Api, "adminGet">,
+  id: string,
+  d: ApplicationDetail,
+  change: () => Promise<{ application: ApplicationDetail["application"] }>,
+): Promise<DecisionResult> {
   try {
-    const { application } = await api.adminWithdraw(id, accountId, d.application.revision, message);
+    const { application } = await change();
     return { ok: true, status: application.status, detail: await api.adminGet(id).catch(() => ({ ...d, application })) };
   } catch (error) {
-    const stale = WITHDRAWAL_STALE.includes((error as { code?: string }).code ?? "");
+    const stale = PUBLICATION_STALE.includes((error as { code?: string }).code ?? "");
     return { ok: false, error, stale, detail: stale ? await api.adminGet(id).catch(() => d) : d };
   }
 }

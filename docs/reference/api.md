@@ -121,7 +121,7 @@ Worker. Com `false`, o jogo e o painel não mostram nada de arquivo e as rotas d
 PEN-019): ligado no script local `dev`, desligado em produção e staging.
 
 `withdrawal` é `true` só quando as contas estão ligadas **e** `NGO_WITHDRAWAL_ENABLED = "true"`. Com `false`, o
-painel não oferece a retirada de ONG publicada e a rota responde `404`. A retirada é **PROPOSTA**
+painel não oferece as ações de publicação após a aprovação e as rotas respondem `404`. A retirada é **PROPOSTA**
 ([IMPL-0020](../decisions/0020-ngo-publication-withdrawal.md), OQ-14): desligada em produção, em staging e no
 script local `dev`.
 
@@ -539,7 +539,8 @@ suporte, a candidatura recusa letras. A verificação local segue o algoritmo nu
 [retirada administrativa](#retirada-administrativa-de-ong-publicada-impl-0020-proposta) (PROPOSTA), o status
 efetivo é `withdrawn` e há `withdrawal: {reason, at}`: `reason` é a mensagem que a administração escreveu para a
 organização, vista só pelo responsável e pelos admins. A mensagem anterior da análise (`reviewNote`) é preservada.
-A lista administrativa mostra o status, não a mensagem.
+A lista administrativa mostra o status, não a mensagem. Uma casa despublicada com terreno reservado usa o status
+`unpublished`.
 
 Regras do envio:
 
@@ -745,7 +746,7 @@ Só contas com `role = 'admin'`; outras → `403 admin_only`. O primeiro adminis
 
 `status` filtra pelos cinco estados anteriores ou `withdrawn`, projetado junto com a revisão no mesmo snapshot.
 Sem filtro, lista candidaturas e retiradas, incluindo ONGs retiradas sem solicitante. ONGs publicadas sem
-candidatura e sem retirada continuam excluídas. `?status=published` não inclui retiradas.
+candidatura e sem retirada ou despublicação continuam excluídas. `?status=published` mostra somente o estado publicado.
 
 Para carregar a próxima página, use o valor opaco de `next` no parâmetro `before` com o mesmo filtro.
 `next: null` indica o fim. A ordem é por atualização e, em caso de empate, pelo ID da candidatura, ambos
@@ -801,10 +802,20 @@ A tela dessas rotas é a seção "Candidaturas" do painel administrativo (`apps/
 | Método e rota | Corpo | Resposta |
 |---|---|---|
 | `POST /admin/ngos/:id/withdraw` | `{accountId, revision, reason}` | `200 {application}` com `status: "withdrawn"`, nova `revision` e `withdrawal: {reason, at}` |
+| `POST /admin/ngos/:id/publication` | `{accountId, revision, action: "publish" \| "unpublish", lotId?}` | `200 {application}` com `status: "published"` ou `"unpublished"` e nova `revision` |
 
 Exige `ACCOUNTS_ENABLED = "true"`, `NGO_WITHDRAWAL_ENABLED = "true"` (senão `404 not_found`), `Origin` permitida
 e sessão de administrador. `accountId` é a conta que a página acredita estar logada; `revision` é a versão em
 tela (inteiro positivo).
+
+`unpublish` esconde a casa de uma ONG aprovada, mantendo o terreno reservado para ela. `/lots` devolve esse
+terreno com `state: "reserved"`, sem o perfil público da ONG. `publish` recoloca a casa despublicada no terreno
+reservado. Para republicar uma ONG retirada, informe `lotId` de um terreno disponível. O antigo pode ser
+reutilizado se ainda estiver livre. Uma disputa pelo terreno responde `409 lot_unavailable`.
+
+Republicar recupera a mesma candidatura e a configuração de doação. A marca de retirada vigente é encerrada
+quando a ONG volta à Vila. O histórico da candidatura conserva a retirada e registra `ngo.unpublish` e
+`ngo.republish`, incluindo responsável, data, terreno e revisão. Essas alterações usam o esquema existente.
 
 **`reason` é a mensagem para a organização**, não uma anotação interna: de 10 a 1000 caracteres (pontos de código
 Unicode, depois de aparar espaços, sem NUL), entregue **como foi escrita** ao responsável em
@@ -822,19 +833,20 @@ O que acontece, em uma transação D1 (registro, revisão, terrenos e auditoria;
 Leituras públicas: na próxima leitura, `/lots`, `/indicators`, `/ngos/:id`, o logo e as fotos (lista e bytes,
 `GET`/`HEAD`, inclusive com `If-None-Match`) deixam de mostrar a ONG, porque todas exigem o terreno publicado.
 Nenhuma rota pública lê `ngo_withdrawals`: elas respondem igual nos schemas v3 a v9, com a bandeira ligada ou
-desligada. Desligar a bandeira não republica nada. Conteúdo já baixado e uma cena já aberta no jogo não são
-revogados (o jogo lê os terrenos ao abrir).
+desligada. Desligar a bandeira mantém as alterações já registradas. O jogo atualiza o mapa periodicamente
+enquanto a aba está visível.
 
 Depois da retirada:
 
 | Quem | Pode | Não pode |
 |---|---|---|
 | Responsável | ler a candidatura, os arquivos e as fotos; **remover** os próprios arquivos (`DELETE /ngo/application/files/:id`) e fotos (`DELETE /ngo/photos/:id`); excluir a conta | enviar ou trocar logo, documento ou foto, reenviar a candidatura ou enviar outra (`409 application_withdrawn`) |
-| Admin | ler tudo como antes; remover foto (`remove`) | aprovar ou rejeitar foto (`409 application_withdrawn`); qualquer decisão sobre a candidatura (`409 bad_transition`); desfazer a retirada (não há rota) |
+| Admin | ler tudo como antes; remover foto (`remove`); republicar com terreno disponível | aprovar ou rejeitar foto enquanto a ONG estiver retirada (`409 application_withdrawn`); repetir a análise administrativa (`409 bad_transition`) |
 
 **O que o código faz hoje (a ratificar ou mudar na OQ-14):** a conta do responsável não consegue enviar outra
-candidatura, nem para outra organização; o CNPJ continua em uso (`409 cnpj_in_use` para qualquer conta); não há
-restauração; a candidatura, o registro (com a mensagem), os arquivos e as fotos ficam guardados sem prazo.
+candidatura, nem para outra organização. O CNPJ continua em uso (`409 cnpj_in_use` para qualquer conta). A
+candidatura, os arquivos e as fotos continuam guardados de acordo com as regras de retenção existentes. A mensagem
+é consultável enquanto a retirada está vigente.
 Missões, XP e eventos de progresso não mudam (OQ-09 trata a missão cujo alvo sai da Vila).
 
 | Erro | Significado |

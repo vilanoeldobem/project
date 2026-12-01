@@ -8,6 +8,7 @@ const STATE_LABEL: Record<LotState, string> = {
   available: "Terreno disponível",
   application_sent: "Candidatura enviada",
   under_review: "Em análise",
+  reserved: "Terreno reservado",
   published: "Casa publicada",
 };
 

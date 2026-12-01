@@ -13,6 +13,7 @@ import type {
   Me,
   ModerationConfig,
   NgoPayment,
+  NgoPublicationAction,
   ReviewAction,
   Role,
   UserSummary,
@@ -216,6 +217,8 @@ export function createApi(base: string, fetcher: typeof fetch = fetch, onError: 
      */
     adminWithdraw: async (id: string, accountId: string, revision: number, message: string) =>
       call<{ application: ApplicationDetail["application"] }>("POST", `/admin/ngos/${segment(id)}/withdraw`, { accountId, revision, reason: message }),
+    adminSetPublication: (id: string, accountId: string, revision: number, action: NgoPublicationAction, lotId?: string) =>
+      call<{ application: ApplicationDetail["application"] }>("POST", `/admin/ngos/${segment(id)}/publication`, { accountId, revision, action, lotId }),
     /**
      * Removes the logo of an NGO, in any status (IMPL-0021): a published logo is public. `accountId` is the admin
      * this page believes is signed in and `revision` the version on screen (409 stale_revision when it moved).

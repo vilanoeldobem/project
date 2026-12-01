@@ -152,6 +152,8 @@ export function ApplicationFiles({
           A organização foi retirada da Vila: não é possível enviar nem trocar arquivos. O logo não aparece mais na Vila. Você ainda pode baixar os documentos e
           remover os seus arquivos.
         </p>
+      ) : status === "unpublished" ? (
+        <p className="note">A casinha está despublicada. Os arquivos enviados continuam disponíveis para consulta.</p>
       ) : status === "published" ? (
         <p className="note">
           A organização já foi publicada: os arquivos não podem mais ser alterados. O logo aparece na casa da organização; os documentos continuam visíveis só para você e a
