@@ -193,7 +193,10 @@ describe("administrative NGO withdrawal", () => {
     vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date("2026-11-12T12:00:00Z"));
     const paused = pauseNextBatch(), pending = withdraw(); await paused.ready;
     expect((await withdraw({}, "admin2")).status).toBe(200); paused.release();
-    expect((await pending).status).toBe(409); expect((await withdraw()).status).toBe(409);
+    expect((await pending).status).toBe(409);
+    const repeated = await withdraw();
+    expect(repeated.status).toBe(409);
+    expect(await repeated.json()).toEqual({ error: "application_withdrawn" });
     expect(db.sql("SELECT actor FROM ngo_withdrawals")).toEqual([{ actor: "admin2" }]);
     expect(db.sql("SELECT actor FROM audit_events WHERE action='ngo.withdraw'")).toEqual([{ actor: "admin2" }]);
     expect(db.sql("SELECT revision FROM ngos WHERE id=?", NGO)[0].revision).toBe(2);

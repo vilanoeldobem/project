@@ -43,10 +43,11 @@ async function publicationRequest(request: Request, env: Env, id: string) {
   return { admin, body, db: env.DB! };
 }
 
-async function approvedNgo(db: D1Database, id: string, actor: string, revision: unknown) {
+async function approvedNgo(db: D1Database, id: string, actor: string, revision: unknown, operation: "withdrawal" | "publication") {
   const row = await db.prepare(READ).bind(id).first<PublicationRow>();
   if (!row) throw new HttpError(404, "not_found");
   if (row.applicant_id === actor) throw new HttpError(403, "self_review");
+  if (operation === "withdrawal" && row.withdrawn_at) throw new HttpError(409, "application_withdrawn");
   if (row.files_deleting) throw new HttpError(409, "account_deleting");
   if (row.revision !== revision) throw new HttpError(409, "stale_revision");
   if (row.status !== "published") throw new HttpError(409, "bad_transition");
@@ -68,8 +69,7 @@ export async function withdrawNgo(request: Request, env: Env, id: string): Promi
   const reasonLength = Array.from(reason).length;
   if (raw.includes("\0") || reasonLength < 10 || reasonLength > 1000)
     throw new HttpError(400, "reason_required", { reason: "Escreva a mensagem para a organização (10 a 1000 caracteres). Ela lê este texto." });
-  const row = await approvedNgo(db, id, admin.id, body.revision);
-  if (row.withdrawn_at) throw new HttpError(409, "application_withdrawn");
+  const row = await approvedNgo(db, id, admin.id, body.revision, "withdrawal");
 
   const token = newId(), now = new Date().toISOString();
   const mine = "EXISTS (SELECT 1 FROM ngo_withdrawals WHERE ngo_id = ? AND operation_token = ?)";
@@ -105,7 +105,7 @@ export async function setNgoPublication(request: Request, env: Env, id: string):
   if (lotId !== undefined && (action !== "publish" || typeof lotId !== "string" || !lotId || lotId.length > 80)) {
     throw new HttpError(400, "invalid_lot", { lotId: "Escolha um terreno válido." });
   }
-  const row = await approvedNgo(db, id, admin.id, body.revision);
+  const row = await approvedNgo(db, id, admin.id, body.revision, "publication");
   const from = row.withdrawn_at ? "withdrawn" : row.publication_paused ? "unpublished" : "published";
   if ((action === "unpublish") !== (from === "published")) throw new HttpError(409, "bad_transition");
 
@@ -144,7 +144,7 @@ export async function setNgoPublication(request: Request, env: Env, id: string):
   ]);
   if (!claimed.meta.changes) {
     await assertStillAdmin(db, admin.id);
-    await approvedNgo(db, id, admin.id, body.revision);
+    await approvedNgo(db, id, admin.id, body.revision, "publication");
     throw new HttpError(409, "lot_unavailable");
   }
   return publicationResult(db, id);
