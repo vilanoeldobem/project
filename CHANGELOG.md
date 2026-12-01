@@ -11,6 +11,8 @@ Cada versão indica o schema D1 que entrega.
 
 ### Added
 
+- E-mails para a conta responsável pelo envio e reenvio da candidatura, pelo pedido de ajustes, pela aprovação, pelo encerramento na análise e pela retirada da Vila. A Dash mostra o resultado do aviso.
+- A Dash explica o bloqueio de revisão da própria candidatura. Uma autorização operacional pode liberar uma aprovação para a revisão específica, com registro no histórico.
 - Uma conta da Vila pode acompanhar mais de uma candidatura de ONG, com CNPJ e terreno distintos, e retirar o PDF do contrato social de cada candidatura. Os campos de redes sociais completam o HTTPS automaticamente.
 - Site público: `robots.txt` com regras explícitas para buscadores e rastreadores de IA e Content Signals, `sitemap.xml` com a URL canônica, cabeçalhos `Link` de descoberta na página inicial e versão em Markdown servida quando o cliente pede `Accept: text/markdown`. A homologação mantém `robots.txt` fechado e os links do ambiente de teste.
 - Missões em paralelo: quantas missões estiverem disponíveis podem ser aceitas ao mesmo tempo, cada cadeia continua na ordem dos seus pré-requisitos e o Jogo da Memória avança todas as missões abertas com aquele objetivo. O Caderno de Missões lista as missões em andamento em cartões, mostra os próximos passos e agrupa as cadeias em blocos recolhíveis; o HUD ganhou um rastreador de duas missões com contagem de ativas e a bolsa deixou de empilhar fichas. [IMPL-0037](docs/decisions/0037-parallel-quests-and-mission-journal.md)

@@ -142,6 +142,8 @@ export interface AuditEntry {
 export interface ApplicationDetail {
   application: Application;
   applicant: { nickname: string; deletionPending?: boolean } | null;
+  ownApplication?: true;
+  selfApprovalAllowed?: true;
   history: AuditEntry[];
   /** Logo first, then documents in the order they were sent; empty unless uploads are on (IMPL-0017). */
   files: ApplicationFile[];
@@ -150,6 +152,7 @@ export interface ApplicationDetail {
 
 export type ReviewAction = "start_review" | "approve" | "request_changes" | "reject";
 export type NgoPublicationAction = "publish" | "unpublish";
+export type ApplicationEmailStatus = "accepted" | "failed" | "no_recipient";
 
 export type OwnApplicationSummary = Pick<Application, "id" | "cnpj" | "name" | "status" | "lotId">;
 export interface OwnApplicationList {

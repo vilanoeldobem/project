@@ -81,6 +81,20 @@ const LOGO: ApplicationFile = { id: "aaaaaaaa-0000-4000-8000-000000000001", kind
 const PDF: ApplicationFile = { id: "aaaaaaaa-0000-4000-8000-000000000002", kind: "document", contentType: "application/pdf", size: 1_572_864, createdAt: "2026-11-10T12:06:00.000Z" };
 const SCAN: ApplicationFile = { id: "aaaaaaaa-0000-4000-8000-000000000003", kind: "document", contentType: "image/jpeg", size: 734, createdAt: "2026-11-11T09:00:00.000Z" };
 
+it("explains the self-review guard before showing decision controls", () => {
+  const own = review({ status: "submitted" }, { ownApplication: true });
+  expect(own).toContain("Peça a revisão a outro administrador");
+  expect(own).not.toMatch(/>Aprovar<|>Pedir ajustes<|>Rejeitar</);
+  expect(review({ status: "submitted" })).toContain(">Aprovar</button>");
+});
+
+it("exposes only approval when the applicant has a specific grant", () => {
+  const page = review({ status: "submitted" }, { ownApplication: true, selfApprovalAllowed: true });
+  expect(page).toContain("Aprovação autorizada para esta candidatura");
+  expect(page).toContain(">Aprovar</button>");
+  expect(page).not.toMatch(/>Pedir ajustes<|>Rejeitar</);
+});
+
 describe("sign-in", () => {
   it("asks only for the e-mail and offers no account creation", () => {
     const page = html(<SignIn />);

@@ -17,7 +17,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 
-import { APPLICATION_STATUSES, type ApplicationDetail, type ApplicationStatus, lotNumber, type NgoPublicationAction, type ReviewAction, STATUS_LABEL } from "@vila/shared/accounts/contract";
+import { APPLICATION_STATUSES, type ApplicationDetail, type ApplicationEmailStatus, type ApplicationStatus, lotNumber, type NgoPublicationAction, type ReviewAction, STATUS_LABEL } from "@vila/shared/accounts/contract";
 import { errorText } from "@vila/shared/accounts/errors";
 import type { ApplicationFile } from "@vila/shared/accounts/files";
 import { NGO_SOCIAL_NETWORKS, NGO_TAGS, formatBrDate, type NgoSocialLinks, type NgoTag } from "@vila/shared/accounts/validate";
@@ -30,6 +30,12 @@ import { hrefOf } from "../lib/router";
 import { api } from "../lib/services";
 import { AccountsOff, Confirmation, Field, Live, Notice, PageHead, Status } from "./common";
 import { NgoPaymentConfig } from "./Donations";
+
+const EMAIL_FEEDBACK: Record<ApplicationEmailStatus, string> = {
+  accepted: "Aviso por e-mail encaminhado ao responsável.",
+  failed: "O envio do aviso por e-mail falhou.",
+  no_recipient: "A candidatura está sem uma conta responsável com e-mail confirmado.",
+};
 
 /** `unknown`: the address names one application, but not with a well-formed id (lib/router.ts). */
 export function Applications({ id, unknown = false, locked, accountId }: { id?: string; unknown?: boolean; locked: boolean; accountId?: string }) {
@@ -202,16 +208,20 @@ export function Review({
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [done, setDone] = useState("");
+  const [email, setEmail] = useState<ApplicationEmailStatus>();
   const [busy, setBusy] = useState(false);
   const a = d.application;
   const checkout = a.publishPresentationOnApproval && a.paymentMethod === "external_link" ? a.donationUrl ?? "" : null;
   const checkoutVerified = Boolean(checkout && checkedCheckout === checkout);
   const deleting = d.applicant?.deletionPending === true;
+  const ownApplication = d.ownApplication === true;
+  const selfApproval = ownApplication && d.selfApprovalAllowed === true;
   const decide = async (action: ReviewAction) => {
     setBusy(true);
     setError("");
     setFieldError("");
     setDone("");
+    setEmail(undefined);
     const result = await sendDecision(api, id, d, action, note, {
       activeCnpj: checks.cnpj, oneYear: checks.year, fundsConfirmable: checks.funds,
       ...(checkoutVerified && checkout ? { externalDonationUrl: checkout } : {}),
@@ -220,6 +230,7 @@ export function Review({
       onDetail(result.detail);
       setNote("");
       setDone(`Decisão registrada: ${STATUS_LABEL[result.status]}.`);
+      setEmail(result.email);
     } else {
       // The application changed while this screen was open (resubmitted, or a file sent or removed): show the
       // current version, files included, and untick the checks.
@@ -239,11 +250,13 @@ export function Review({
     setError("");
     setFieldError("");
     setDone("");
+    setEmail(undefined);
     const result = await sendWithdrawal(api, id, d, accountId, note);
     if (result.ok) {
       onDetail(result.detail);
       setNote("");
       setDone(`Retirada registrada: ${STATUS_LABEL[result.status]}. A casa saiu da Vila e o terreno foi liberado.`);
+      setEmail(result.email);
     } else {
       // The application changed while this screen was open: show the current version and ask to confirm again.
       if (result.stale) onDetail(result.detail);
@@ -259,6 +272,7 @@ export function Review({
     setError("");
     setFieldError("");
     setDone("");
+    setEmail(undefined);
     setUnderstood(false);
     const result = await sendPublication(api, id, d, accountId, action, lotId);
     if (result.ok) {
@@ -275,12 +289,23 @@ export function Review({
     return result.ok;
   };
   const open = a.status === "submitted" || a.status === "under_review";
+  const canApprove = open && (!ownApplication || selfApproval);
   const verified = checks.cnpj && checks.year && checks.funds && (checkout === null || checkoutVerified);
   return (
     <>
       <p className="detail__meta">
         <Status code={a.status}>{STATUS_LABEL[a.status]}</Status> · Terreno {lotNumber(a.lotId)} · versão {a.revision} · enviada por @{d.applicant?.nickname ?? "conta excluída"}
       </p>
+      {selfApproval && (
+        <Notice state="authorized-self-approval" title="Aprovação autorizada para esta candidatura">
+          <p>Confira os requisitos e registre a aprovação. A autorização ficará no histórico da candidatura.</p>
+        </Notice>
+      )}
+      {ownApplication && !selfApproval && (
+        <Notice state="self-review" title="Peça a revisão a outro administrador" tone="warn">
+          <p>Esta candidatura foi enviada pela sua conta. Peça a outro administrador para registrar a decisão.</p>
+        </Notice>
+      )}
       {deleting && (
         <Notice state="deletion-pending" title="Exclusão da conta pendente" tone="warn">
           <p>O responsável pediu a exclusão da conta e a remoção dos arquivos ainda não terminou. Não aprove nem peça ajustes: parte das evidências já pode ter sido apagada.</p>
@@ -355,7 +380,7 @@ export function Review({
           onSaved={(payment) => onDetail({ ...d, application: { ...a, ngoPayment: payment ?? undefined } })}
         />
       )}
-      <fieldset className="checks" disabled={deleting}>
+      <fieldset className="checks" disabled={deleting || (ownApplication && !selfApproval)}>
         <legend>Verificação dos 3 requisitos (DEC-015)</legend>
         {(
           [
@@ -371,42 +396,46 @@ export function Review({
         ))}
         <p className="muted">Ao aprovar, as três confirmações ficam registradas no histórico da decisão.</p>
       </fieldset>
-      {open && checkout !== null && (
+      {canApprove && checkout !== null && (
         <label className="check">
           <input type="checkbox" disabled={deleting || !checkout} checked={checkoutVerified}
             onChange={(event) => setCheckedCheckout(event.target.checked ? checkout : "")} />
           Conferi que o checkout informado recebe doações para esta ONG.
         </label>
       )}
-      {(open || a.status === "changes_requested") && (
+      {(canApprove || (!ownApplication && a.status === "changes_requested")) && (
         <>
-          <Field label="Mensagem para a organização (obrigatória para pedir ajustes ou não aprovar)" error={fieldError}>
-            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} />
-          </Field>
+          {!ownApplication && (
+            <Field label="Mensagem para a organização (obrigatória para pedir ajustes ou não aprovar)" error={fieldError}>
+              <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={1000} />
+            </Field>
+          )}
           <div className="actions">
-            {a.status === "submitted" && (
+            {a.status === "submitted" && !ownApplication && (
               <button className="btn" disabled={busy || deleting} onClick={() => void decide("start_review")}>
                 Iniciar análise
               </button>
             )}
-            {open && (
+            {canApprove && (
               <button className="btn btn--primary" disabled={busy || deleting || !verified} title={deleting ? "Exclusão da conta pendente" : verified ? "" : "Aprovar após verificar"} onClick={() => void decide("approve")}>
                 Aprovar
               </button>
             )}
-            {open && (
+            {open && !ownApplication && (
               <button className="btn" disabled={busy || deleting} onClick={() => void decide("request_changes")}>
                 Pedir ajustes
               </button>
             )}
-            <button className="btn" disabled={busy} onClick={() => void decide("reject")}>
-              Rejeitar
-            </button>
+            {!ownApplication && (
+              <button className="btn" disabled={busy} onClick={() => void decide("reject")}>
+                Rejeitar
+              </button>
+            )}
           </div>
           {!verified && open && !deleting && <p className="muted">Aprovar após verificar os três requisitos.</p>}
         </>
       )}
-      {withdrawalOn && (a.status === "published" || a.status === "unpublished" || a.status === "withdrawn") && (
+      {withdrawalOn && !ownApplication && (a.status === "published" || a.status === "unpublished" || a.status === "withdrawn") && (
         <section aria-labelledby="publication-title">
           <h2 id="publication-title">Publicação na Vila</h2>
           {a.status === "withdrawn" ? (
@@ -425,7 +454,7 @@ export function Review({
           )}
         </section>
       )}
-      {(a.status === "published" || a.status === "unpublished") && withdrawalOn && (
+      {(a.status === "published" || a.status === "unpublished") && withdrawalOn && !ownApplication && (
         <section data-action="withdraw" aria-labelledby="withdraw-title">
           <h2 id="withdraw-title">Retirar da Vila</h2>
           <Notice state="withdrawal-confirmation" title="A retirada libera o terreno" tone="warn">
@@ -482,6 +511,7 @@ export function Review({
             {done}
           </p>
         )}
+        {email && <p className={email === "failed" ? "error" : "muted"}>{EMAIL_FEEDBACK[email]}</p>}
       </div>
       <h2>Histórico da candidatura</h2>
       <ol className="history">

@@ -20,6 +20,7 @@ import { readNgoPayment } from "./donations";
 import { noFilesTable, socialContractBucket } from "./files";
 import type { ApplicationFile } from "@vila/shared/accounts/files";
 import { HttpError, json, NO_STORE, readJson } from "./http";
+import { notifyNgoApplicant } from "./mail";
 import { assertAccount, requireUser } from "./session";
 import type { Env } from "./api";
 
@@ -289,5 +290,7 @@ export async function submitApplication(request: Request, env: Env, today = new 
     throw new HttpError(409, "lot_unavailable", { lotId: "Esse terreno acabou de ser escolhido. Escolha outro." });
   }
   const { row, files } = await applicationSnapshot(env, ngoId);
-  return json({ application: await privateApplicationView(env, row!), files }, { status: current ? 200 : 201, headers: NO_STORE });
+  const application = await privateApplicationView(env, row!);
+  const email = await notifyNgoApplicant(env, ngoId, value.name, current ? "resubmitted" : "submitted", writeToken ?? ngoId);
+  return json({ application, files, ...(email ? { email } : {}) }, { status: current ? 200 : 201, headers: NO_STORE });
 }

@@ -1,15 +1,17 @@
 /**
  * Transactional e-mail through Resend's HTTPS API (IMPL-0012, replaces the Cloudflare Email Service binding).
- * Only one message exists: the sign-in link. pt-BR, plain and HTML, no tracking, no marketing.
+ * Sign-in links and NGO application notices in pt-BR, as plain text and HTML.
  * Addresses, links and the API key are never logged.
  */
 import { HttpError } from "./http";
 import type { Env } from "./api";
+import type { ApplicationEmailStatus } from "@vila/shared/accounts/contract";
 
 const RESEND_URL = "https://api.resend.com/emails";
 /** Resend rejects requests without a User-Agent (403), and Workers' fetch does not send one by default. */
 const USER_AGENT = "vilanoeldobem-api";
 const SEND_TIMEOUT_MS = 8000;
+const NOTICE_TIMEOUT_MS = 3000;
 const DEFAULT_FROM = "acesso@vilanoeldobem.com.br";
 
 const escape = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -60,23 +62,66 @@ export async function sendLoginLink(env: Env, to: string, nickname: string, link
     if (!linkVisibleToCaller(env)) throw new HttpError(503, "mail_unavailable");
     return link;
   }
-  const { subject, text, html } = loginEmail(link, nickname, target);
-  let res: Response;
-  try {
-    res = await fetch(RESEND_URL, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "User-Agent": USER_AGENT },
-      body: JSON.stringify({ from: `Vila Noel do Bem <${env.MAIL_FROM || DEFAULT_FROM}>`, to: [to], subject, text, html }),
-      signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-    });
-  } catch (e) {
-    // Network failure or timeout: log the error class only (never the address or the link).
-    console.error("mail_error", "network", e instanceof Error ? e.name : "unknown");
-    throw new HttpError(503, "mail_unavailable");
-  }
-  if (!res.ok) {
-    console.error("mail_error", res.status, await errorName(res));
-    throw new HttpError(503, "mail_unavailable");
-  }
+  await deliver(env, to, loginEmail(link, nickname, target));
   return linkVisibleToCaller(env) ? link : undefined;
+}
+
+type Message = { subject: string; text: string; html: string };
+
+async function deliver(env: Env, to: string, message: Message, key?: string) {
+  const headers = new Headers({ Authorization: `Bearer ${env.RESEND_API_KEY}`, "Content-Type": "application/json", "User-Agent": USER_AGENT });
+  if (key) headers.set("Idempotency-Key", key);
+  const body = JSON.stringify({ from: `Vila Noel do Bem <${env.MAIL_FROM || DEFAULT_FROM}>`, to: [to], ...message });
+  const attempts = key ? 2 : 1;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    let response: Response;
+    try {
+      response = await fetch(RESEND_URL, { method: "POST", headers, body,
+        signal: AbortSignal.timeout(key ? NOTICE_TIMEOUT_MS : SEND_TIMEOUT_MS) });
+    } catch (error) {
+      if (attempt < attempts) continue;
+      console.error("mail_error", "network", error instanceof Error ? error.name : "unknown");
+      throw new HttpError(503, "mail_unavailable");
+    }
+    if (response.ok) return;
+    if (response.status >= 500 && attempt < attempts) {
+      await response.body?.cancel().catch(() => undefined);
+      continue;
+    }
+    console.error("mail_error", response.status, await errorName(response));
+    throw new HttpError(503, "mail_unavailable");
+  }
+}
+
+const NGO_NOTICES = {
+  submitted: ["Recebemos sua candidatura de ONG", "A candidatura foi recebida e será analisada pela equipe da Vila."],
+  resubmitted: ["Recebemos a atualização da sua candidatura", "A candidatura voltou para análise da equipe da Vila."],
+  request_changes: ["A equipe da Vila pediu ajustes na candidatura", "Abra a candidatura para ler o que precisa ser ajustado e reenviar."],
+  reject: ["Sua candidatura de ONG foi encerrada", "A candidatura foi encerrada pela equipe da Vila. Abra a candidatura para ler o motivo."],
+  approve: ["Sua candidatura de ONG foi aprovada", "A casinha da organização já pode ser visitada na Vila."],
+  withdraw: ["Sua ONG foi retirada da Vila", "A casinha saiu da Vila. Abra a candidatura para ler a mensagem da equipe."],
+} as const;
+type NgoNotice = keyof typeof NGO_NOTICES;
+
+/** Called after the winning write commits. Delivery failure never changes the status of the saved application. */
+export async function notifyNgoApplicant(env: Env, ngoId: string, name: string, event: NgoNotice, operation: string): Promise<ApplicationEmailStatus | undefined> {
+  if (!mailConfigured(env)) return env.ENVIRONMENT === "production" || env.ENVIRONMENT === "staging" ? "failed" : undefined;
+  try {
+    const recipient = await env.DB!.prepare(`SELECT u.email FROM ngos n JOIN users u ON u.id = n.applicant_id
+      WHERE n.id = ? AND u.verified_at IS NOT NULL AND u.files_deleting = 0`).bind(ngoId).first<{ email: string }>();
+    if (!recipient) return "no_recipient";
+    const [subject, description] = NGO_NOTICES[event];
+    const link = new URL("/", env.GAME_ORIGIN ?? "https://play.vilanoeldobem.com.br").href;
+    const guide = "Entre na Vila e abra Minhas ONGs para acompanhar sua candidatura.";
+    const message = {
+      subject,
+      text: [`Organização: ${name}`, "", description, "", guide, link, "", "Vila Noel do Bem"].join("\n"),
+      html: `<p>Organização: ${escape(name)}</p><p>${description}</p><p>${guide}</p><p><a href="${escape(link)}">Abrir a Vila</a></p>`,
+    };
+    await deliver(env, recipient.email, message, `ngo/${event}/${operation}`);
+    return "accepted";
+  } catch (error) {
+    if (!(error instanceof HttpError)) console.error("ngo_mail_error", error instanceof Error ? error.name : "unknown");
+    return "failed";
+  }
 }

@@ -10,7 +10,7 @@
  */
 import { create } from "zustand";
 
-import type { Application, ApplicationDetail, FileUploaded, Me, ModerationConfig, ModerationTicket, OwnApplication, OwnApplicationList, OwnNgoPublicProfile } from "@vila/shared/accounts/contract";
+import type { Application, ApplicationDetail, ApplicationEmailStatus, FileUploaded, Me, ModerationConfig, ModerationTicket, OwnApplication, OwnApplicationList, OwnNgoPublicProfile } from "@vila/shared/accounts/contract";
 import { ApiError } from "@vila/shared/accounts/errors";
 import type { ApplicationFile, FileKind, FileType } from "@vila/shared/accounts/files";
 import type { NgoApplication, NgoPublicProfile } from "@vila/shared/accounts/validate";
@@ -97,7 +97,7 @@ export const api = {
   application: (ngoId?: string) => call<Omit<OwnApplication, "files"> & { files?: ApplicationFile[] }>(
     "GET", ngoId ? `/ngo/application?ngoId=${encodeURIComponent(ngoId)}` : "/ngo/application"),
   submitApplication: (a: NgoApplication, revision: number, ngoId: string | null) =>
-    call<{ application: Application; files?: ApplicationFile[] }>("POST", "/ngo/application", { ...a, accountId: accountId(), revision, ngoId }),
+    call<{ application: Application; files?: ApplicationFile[]; email?: ApplicationEmailStatus }>("POST", "/ngo/application", { ...a, accountId: accountId(), revision, ngoId }),
   ngoPublicProfile: (signal?: AbortSignal, ngoId?: string) => call<{ profile: OwnNgoPublicProfile }>(
     "GET", ngoId ? `/ngo/public-profile?ngoId=${encodeURIComponent(ngoId)}` : "/ngo/public-profile", undefined, {}, signal),
   publishNgoProfile: (profile: OwnNgoPublicProfile, fields: NgoPublicProfile, owner: string) =>
