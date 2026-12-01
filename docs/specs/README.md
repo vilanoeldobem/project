@@ -33,7 +33,7 @@ Caminhos relativos a `apps/client/src/`, salvo indicação. As telas seguem as p
 | P01 | `ui/Hud.tsx` (barra com a marca e os quatro caminhos; IMPL-0026, que substitui em parte a IMPL-0022), `ui/Donation.tsx`, `ui/PixDonation.tsx` (doação Pix atrás de `DONATIONS_ENABLED`, PROPOSTA: IMPL-0023), `scene/Props.tsx` (árvore) | Implementado; doação global desligada em produção |
 | P02 | `ui/Indicators.tsx`, `apps/api/src/api.ts` | Implementado; indicador sem fonte aparece como "—" (DEC-027) |
 | P03/P04 | `ui/Lot.tsx` (terreno disponível, candidatura em análise, casa publicada, fotos quando a API devolve), `ui/Explore.tsx`, `scene/Props.tsx` (Lots) | Implementado; doação por ONG atrás de `DONATIONS_ENABLED` (IMPL-0023); fotos atrás de `NGO_PHOTOS_ENABLED` (IMPL-0018) |
-| P05 | — | Não implementado: chat e texto livre são proibidos no protocolo de presença; sanções em OQ-11 |
+| P05 | [Chat da sala](../../apps/client/src/ui/RoomChat.tsx) | Frases prontas entre visitantes anônimos da mesma sala, com limite de envio e sem histórico persistente ou texto livre. |
 | P06 | — | Não implementado: o protocolo de presença não retransmite emotes (IMPL-0008) |
 | P07 | `ui/AvatarPanel.tsx`, `ui/AvatarPortrait.tsx`, `packages/shared/src/game/appearance.ts`, `scene/{models,Player}.tsx` | Implementado; aparência local ao navegador (IMPL-0026) |
 | P08 | `ui/AvatarPanel.tsx` (aba "Visuais": cosméticos gratuitos por missão e nível) | Parcial: itens pagos exigem provedor de pagamento (PEN-004/PEN-006, IMPL-0002) |

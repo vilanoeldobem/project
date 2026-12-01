@@ -17,7 +17,7 @@ export interface EnvironmentSettings {
   particles: boolean;
   /** Procedural ambience; off until the person turns it on. */
   sound: boolean;
-  /** See other visitors (anonymous avatars, no names, no chat) and be seen (IMPL-0008). */
+  /** Connect to other visitors and take part in the room's anonymous quick chat. */
   multiplayer: boolean;
   /** Draw the village's characters and animals (IMPL-0025). Off = an empty village: nothing else changes. */
   characters: boolean;

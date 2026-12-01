@@ -16,10 +16,12 @@ import type { FullSkinRef } from "@vila/shared/game/full-skins";
 import {
   ACTIVE_MESSAGE,
   ACTIVE_MS,
+  CHAT_CAP,
   CLOSE_FULL,
   CLOSE_IDLE,
   CLOSE_REMOVED,
   decodeServer,
+  encodeChat,
   encodeFullSkin,
   encodeLook,
   encodePose,
@@ -112,6 +114,7 @@ export interface PresenceLink {
 export type PresenceEvent = { type: "removal"; target: number; ok: boolean } | { type: "left"; id: number } | { type: "closed" };
 
 let link: PresenceLink | null = null;
+let nextChatKey = 0;
 const listeners = new Set<(e: PresenceEvent) => void>();
 const emit = (e: PresenceEvent) => listeners.forEach((listener) => listener(e));
 
@@ -125,11 +128,24 @@ export function onPresenceEvent(listener: (e: PresenceEvent) => void): () => voi
 }
 
 /** `wears`: distinct looks/skins currently worn by others (one merged group each). */
-export const useNet = create<{ status: NetStatus; others: number; wears: Record<string, Wear> }>(() => ({
+export const useNet = create<{
+  status: NetStatus;
+  others: number;
+  wears: Record<string, Wear>;
+  chatEnabled: boolean;
+  chat: { key: number; own: boolean; code: number }[];
+}>(() => ({
   status: "off",
   others: 0,
   wears: { [DEFAULT_KEY]: DEFAULT_WEAR },
+  chatEnabled: false,
+  chat: [],
 }));
+
+export function sendChat(code: number): boolean {
+  const message = encodeChat(code);
+  return Boolean(message && useNet.getState().chatEnabled && link?.send(message));
+}
 
 /** Wear that arrived before the first pose of that visitor. */
 const pendingWears = new Map<number, Partial<Wear>>();
@@ -305,6 +321,7 @@ export function connectPresence(): () => void {
     sendTimer = pingTimer = null;
     if (link) {
       link = null;
+      useNet.setState({ chatEnabled: false, chat: [] });
       emit({ type: "closed" });
     }
     resetRemotes();
@@ -373,8 +390,11 @@ export function connectPresence(): () => void {
           // Straight to the socket: a removal request is not activity, so it never goes through `tell`.
           send: (message) => socket === ws && socket.readyState === WebSocket.OPEN && (socket.send(message), true),
         };
-        useNet.setState({ status: "online" });
+        useNet.setState({ status: "online", chatEnabled: Boolean(m.caps?.includes(CHAT_CAP)) });
       } else if (m.t === "s") ingestSnapshot(m.poses, m.tick, selfId);
+      else if (m.t === "c" && useNet.getState().chatEnabled) {
+        useNet.setState(({ chat }) => ({ chat: [...chat.slice(-19), { key: nextChatKey++, own: m.id === selfId, code: m.code }] }));
+      }
       else if (m.t === "k") {
         if (m.id !== selfId) setRemoteLook(m.id, m.look);
       } else if (m.t === "f") {

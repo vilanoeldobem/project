@@ -17,6 +17,7 @@ import { EnvironmentChip, RemovedNotice } from "./Environment";
 import { Icon, type IconName } from "./icons";
 import { XpBar } from "./Missions";
 import { ModerationBar, ModerationChip } from "./Moderation";
+import { RoomChat } from "./RoomChat";
 import { BrandMark } from "./BrandMark";
 
 /** Copy of each quest interaction, by `QUEST_INTERACTIONS` id (PROPOSTA quests-v1). */
@@ -243,6 +244,7 @@ export function Hud() {
               <span className="chip__label">Indicadores</span>
             </button>
             <AccountChip />
+            <RoomChat />
             <ModerationChip />
             <button className="btn btn--chip" onClick={openMenu} aria-label="Menu" aria-haspopup="dialog" aria-expanded={menuOpen} data-tip="Menu" data-menu="open">
               <span className="chip__icon" aria-hidden="true">

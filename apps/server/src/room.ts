@@ -28,6 +28,7 @@ import { MOTION } from "@vila/shared/game/motion";
 import { DEFAULT_LOOK, type Look } from "@vila/shared/game/cosmetics";
 import type { FullSkinRef } from "@vila/shared/game/full-skins";
 import {
+  CHAT_INTERVAL_MS,
   decodeClient,
   type Pose,
   type PoseEntry,
@@ -69,6 +70,7 @@ interface Member {
   activeAt: number;
   /** Times of this connection's ["m", …] requests in the last minute (at most `REMOVE_MAX_PER_MINUTE`). */
   removals: number[];
+  lastChatAt?: number;
 }
 
 /**
@@ -81,7 +83,7 @@ export interface RemovalRequest {
   valid: boolean;
 }
 
-export type AcceptResult = "ok" | "dropped" | "abuse" | RemovalRequest;
+export type AcceptResult = "ok" | "dropped" | "abuse" | RemovalRequest | { code: number };
 
 export class RoomState {
   private members = new Map<number, Member>();
@@ -160,6 +162,12 @@ export class RoomState {
       return m.dropped > ABUSE_LIMIT ? "abuse" : "dropped";
     }
     m.tokens -= 1;
+    if (msg.t === "c") {
+      if (m.lastChatAt !== undefined && now - m.lastChatAt < CHAT_INTERVAL_MS) return "dropped";
+      m.lastChatAt = now;
+      m.activeAt = now;
+      return { code: msg.code };
+    }
     if (msg.t === "m") {
       // Not activity, and never broadcast. A request too soon after the last one, or one more than the
       // minute allows, is abuse at once (the limits count every well-formed request, answered or not).

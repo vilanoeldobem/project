@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ACTIVE_MESSAGE, CLOSE_ABUSE, CLOSE_IDLE, CLOSE_REMOVED, encodePose, encodeRemove, encodeServer } from "@vila/shared/net/protocol";
+import { ACTIVE_MESSAGE, CHAT_INTERVAL_MS, CLOSE_ABUSE, CLOSE_IDLE, CLOSE_REMOVED, encodePose, encodeRemove, encodeServer } from "@vila/shared/net/protocol";
 import type { Env } from "./env";
 import { CONSUME_TIMEOUT_MS, REMOVAL_WARMUP_MS } from "./moderation";
 import { VillageRoom } from "./room-do";
@@ -93,6 +93,30 @@ describe("VillageRoom readiness ping", () => {
     // Anything else without an upgrade is still refused.
     expect((await room.fetch(new Request("https://room.internal/?i=0"))).status).toBe(426);
   });
+});
+
+it("relays only approved quick-chat phrases to the same room and rate-limits each connection", async () => {
+  const sender = new FakeSocket({ id: 1, room: 0 });
+  const peer = new FakeSocket({ id: 2, room: 0 });
+  const outsider = new FakeSocket({ id: 1, room: 1 });
+  const { say, storageUse } = wake([sender, peer]);
+  wake([outsider]);
+  const messages = (socket: FakeSocket) => socket.sent.filter((message) => message.startsWith('["c"'));
+
+  await say(sender, '["c","texto livre"]');
+  await say(sender, '["c",99]');
+  await say(sender, '["c",0,2]');
+  expect(messages(peer)).toEqual([]);
+  await say(sender, '["c",0]');
+  await say(sender, '["c",1]');
+  await say(peer, '["c",2]');
+  expect(messages(sender)).toEqual(['["c",1,0]', '["c",2,2]']);
+  expect(messages(peer)).toEqual(messages(sender));
+  expect(messages(outsider)).toEqual([]);
+  await vi.advanceTimersByTimeAsync(CHAT_INTERVAL_MS);
+  await say(sender, '["c",1]');
+  expect(messages(peer).at(-1)).toBe('["c",1,1]');
+  expect(storageUse).toEqual([]);
 });
 
 describe("VillageRoom idle timeout", () => {
