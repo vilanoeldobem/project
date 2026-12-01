@@ -13,6 +13,7 @@ export function NgoSocialLinksFields({ links, error, onChange, disabled }: {
   return (
     <fieldset className="checks" disabled={disabled}>
       <legend>Redes sociais (opcionais)</legend>
+      <p className="note">Pode colar o link sem https://.</p>
       {(Object.keys(NGO_SOCIAL_NETWORKS) as Array<keyof NgoSocialLinks>).map((network) => (
         <Field key={network} label={NGO_SOCIAL_NETWORKS[network]}>
           <input type="url" maxLength={500} value={links?.[network] ?? ""}

@@ -410,7 +410,7 @@ describe("blocked account (PROPOSTA)", () => {
     const page = html(<BlockedAccount user={blocked} />);
     expect(buttons(page)).toEqual(["×", "Sair", "Excluir minha conta"]);
     expect(page).not.toMatch(/<a |<input|<textarea|<details/);
-    for (const gone of ["Minha candidatura de ONG", "Editar meus dados", "Continuar", "Abrir painel administrativo", "Salvar"]) expect(page).not.toContain(gone);
+    for (const gone of ["Minhas ONGs", "Editar meus dados", "Continuar", "Abrir painel administrativo", "Salvar"]) expect(page).not.toContain(gone);
   });
 
   it("stays truthful when the API sent no message or no date", () => {
@@ -468,7 +468,7 @@ describe("blocked account (PROPOSTA)", () => {
     // The same account, not blocked: the usual panel, with the role by its shared label.
     account.useAccount.setState({ user: PLAYER });
     const usual = html(<Account />);
-    expect(buttons(usual)).toContain("Minha candidatura de ONG");
+    expect(buttons(usual)).toContain("Minhas ONGs");
     expect(usual).toContain(`<dt>Papel</dt><dd>${ROLE_LABEL.player}</dd>`);
     account.useAccount.setState({ user: ADMIN });
     expect(html(<Account />)).toContain(`<dt>Papel</dt><dd>${ROLE_LABEL.admin}</dd>`);

@@ -43,6 +43,13 @@ const filesOf = (status: Application["status"]) => renderToStaticMarkup(<Applica
 const buttons = (page: string) => [...page.matchAll(/<button[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]).filter((text) => text !== "×");
 
 describe("status of an application already sent", () => {
+  it("offers removal of the PDF separately from application actions", () => {
+    const page = renderToStaticMarkup(<ApplicationFiles status="submitted"
+      files={[{ ...PDF, kind: "social_contract" }]} generalUploads={false} socialContractUploads
+      onChange={() => {}} onStale={async () => {}} />);
+    expect(buttons(page)).toEqual(["Baixar contrato social", "Retirar documento"]);
+  });
+
   it("labels every status the API can answer", () => {
     for (const status of APPLICATION_STATUSES) expect(view({ status })).toContain(`<span class="status">${STATUS_LABEL[status]}</span>`);
   });

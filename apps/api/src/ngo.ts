@@ -13,6 +13,7 @@
  * `withdrawal: {reason, at}`: `reason` is the message the administration wrote to the organisation.
  */
 import { validateApplication, type NgoApplication } from "@vila/shared/accounts/validate";
+import type { OwnApplicationSummary } from "@vila/shared/accounts/contract";
 
 import { newId } from "./crypto";
 import { readNgoPayment } from "./donations";
@@ -96,20 +97,25 @@ export async function privateApplicationView(env: Env, row: NgoRow) {
 
 const ACTIVE = ["submitted", "under_review", "published"];
 
-export async function myApplication(env: Env, userId: string): Promise<NgoRow | null> {
-  return env.DB!.prepare(`${APPLICATION_QUERY} WHERE n.applicant_id = ? ORDER BY n.created_at DESC LIMIT 1`).bind(userId).first<NgoRow>();
+export async function myApplication(env: Env, userId: string, ngoId?: string, requireSelection = false): Promise<NgoRow | null> {
+  if (ngoId !== undefined) return env.DB!.prepare(`${APPLICATION_QUERY} WHERE n.applicant_id = ? AND n.id = ?`).bind(userId, ngoId).first<NgoRow>();
+  const { results } = await env.DB!.prepare(`${APPLICATION_QUERY} WHERE n.applicant_id = ? ORDER BY n.created_at DESC, n.id DESC LIMIT 2`)
+    .bind(userId).all<NgoRow>();
+  if (requireSelection && results.length > 1) throw new HttpError(409, "application_selection_required");
+  return results[0] ?? null;
 }
 
 /** Application and file list share one SQL snapshot, so the admin cannot approve mismatched evidence. */
-export async function applicationSnapshot(env: Env, value: string, byOwner = false) {
+export async function applicationSnapshot(env: Env, value: string, byOwner = false, ngoId?: string) {
   const fileList = `COALESCE((SELECT json_group_array(json_object(
     'id',id,'kind',kind,'contentType',content_type,'size',size,'createdAt',created_at))
     FROM (SELECT * FROM ngo_files WHERE ngo_id = n.id ORDER BY kind = 'logo' DESC,created_at,id)), '[]')`;
   const query = (files: string) => env.DB!.prepare(`SELECT n.*, w.reason AS withdrawal_reason, w.withdrawn_at,
     (${PUBLICATION_PAUSED}) AS publication_paused, ${files} AS file_snapshot
     FROM ngos n LEFT JOIN ngo_withdrawals w ON w.ngo_id = n.id
-    WHERE ${byOwner ? "n.applicant_id" : "n.id"} = ? ORDER BY n.created_at DESC LIMIT 1`)
-    .bind(value).first<NgoRow & { file_snapshot: string }>();
+    WHERE ${byOwner ? "n.applicant_id" : "n.id"} = ? ${ngoId !== undefined ? "AND n.id = ?" : ""}
+    ORDER BY n.created_at DESC, n.id DESC LIMIT 1`)
+    .bind(value, ...(ngoId !== undefined ? [ngoId] : [])).first<NgoRow & { file_snapshot: string }>();
   let row: Awaited<ReturnType<typeof query>>;
   try { row = await query(env.FILES ? fileList : "'[]'"); }
   catch (error) {
@@ -121,12 +127,23 @@ export async function applicationSnapshot(env: Env, value: string, byOwner = fal
 
 export async function getApplication(request: Request, env: Env): Promise<Response> {
   const user = await requireUser(request, env);
-  const { row, files } = await applicationSnapshot(env, user.id, true);
+  const ngoId = new URL(request.url).searchParams.get("ngoId") ?? undefined;
+  const { row, files } = await applicationSnapshot(env, user.id, true, ngoId);
+  if (!row && ngoId !== undefined) throw new HttpError(404, "not_found");
   return json({
     application: row ? await privateApplicationView(env, row) : null,
     files,
     ...(socialContractBucket(env) ? { socialContractUploads: true } : {}),
   }, { headers: NO_STORE });
+}
+
+export async function listOwnApplications(request: Request, env: Env): Promise<Response> {
+  const user = await requireUser(request, env);
+  const { results } = await env.DB!.prepare(`SELECT n.id, n.cnpj, n.name, COALESCE(n.requested_lot_id, '') AS lotId,
+    CASE WHEN w.ngo_id IS NOT NULL THEN 'withdrawn' WHEN (${PUBLICATION_PAUSED}) THEN 'unpublished' ELSE n.status END AS status
+    FROM ngos n LEFT JOIN ngo_withdrawals w ON w.ngo_id = n.id
+    WHERE n.applicant_id = ? ORDER BY n.updated_at DESC, n.id DESC`).bind(user.id).all<OwnApplicationSummary>();
+  return json({ applications: results, ...(socialContractBucket(env) ? { socialContractUploads: true } : {}) }, { headers: NO_STORE });
 }
 
 export async function submitApplication(request: Request, env: Env, today = new Date()): Promise<Response> {
@@ -139,11 +156,16 @@ export async function submitApplication(request: Request, env: Env, today = new 
   const { value, errors } = validateApplication(body, today);
   if (Object.keys(errors).length) throw new HttpError(400, "invalid", errors as Record<string, string>);
   const db = env.DB!;
-  const current = await myApplication(env, user.id);
+  const selector = body.ngoId;
+  if (selector !== undefined && selector !== null && (typeof selector !== "string" || !selector || selector.length > 80))
+    throw new HttpError(400, "invalid");
+  const legacy = selector === undefined;
+  const current = selector === null ? null : await myApplication(env, user.id, selector, true);
+  if (typeof selector === "string" && !current) throw new HttpError(404, "not_found");
   if (current?.withdrawn_at) throw new HttpError(409, "application_withdrawn");
   if (current && ACTIVE.includes(current.status)) throw new HttpError(409, "application_active");
   // Clients that edited a known revision cannot overwrite a newer round of requested changes.
-  if (body.revision !== undefined && body.revision !== (current?.revision ?? 0)) throw new HttpError(409, "application_changed");
+  if ((!legacy || body.revision !== undefined) && body.revision !== (current?.revision ?? 0)) throw new HttpError(409, "application_changed");
 
   const lot = await db.prepare("SELECT id, state, ngo_id FROM lots WHERE id = ?").bind(value.lotId).first<{ id: string; state: string; ngo_id: string | null }>();
   const ngoId = current?.id ?? newId();
@@ -203,9 +225,9 @@ export async function submitApplication(request: Request, env: Env, today = new 
     statements.push(
       db.prepare(
         `UPDATE lots SET state = 'application_sent', ngo_id = ? WHERE id = ? AND state = 'available'
-           AND NOT EXISTS (SELECT 1 FROM ngos WHERE applicant_id = ? AND status IN ('submitted', 'under_review', 'changes_requested', 'published'))
+           AND (? = 0 OR NOT EXISTS (SELECT 1 FROM ngos WHERE applicant_id = ? AND status IN ('submitted', 'under_review', 'changes_requested', 'published')))
            AND EXISTS (SELECT 1 FROM users WHERE id = ? AND files_deleting = 0 AND blocked = 0)`
-      ).bind(ngoId, value.lotId, user.id, user.id),
+      ).bind(ngoId, value.lotId, Number(legacy), user.id, user.id),
       db.prepare(
         `INSERT INTO ngos (name, cnpj, cnpj_opened_on, city, summary, description, funds_confirmation, declarations, tags, projects,
                            requested_lot_id, id, applicant_id, status)
@@ -258,8 +280,8 @@ export async function submitApplication(request: Request, env: Env, today = new 
   if (!written) {
     // Blocked while this was being sent (IMPL-0021): nothing was written, and the reason is not the lot.
     if (await db.prepare("SELECT 1 AS x FROM users WHERE id = ? AND blocked = 1").bind(user.id).first()) throw new HttpError(403, "session_blocked");
-    const active = await myApplication(env, user.id);
-    if (active && ACTIVE.includes(active.status) && (!current || active.revision !== revision)) throw new HttpError(409, "application_active");
+    const active = current || legacy ? await myApplication(env, user.id, current?.id, legacy && !current) : null;
+    if (legacy && active && ACTIVE.includes(active.status) && (!current || active.revision !== revision)) throw new HttpError(409, "application_active");
     const dup = await db.prepare("SELECT id FROM ngos WHERE cnpj = ? AND id != ?").bind(value.cnpj, ngoId).first();
     if (dup) throw new HttpError(409, "cnpj_in_use", { cnpj: "Já existe uma candidatura com esse CNPJ." });
     // The application moved on while this was being sent (a file was added or removed, IMPL-0017): not the lot's fault.

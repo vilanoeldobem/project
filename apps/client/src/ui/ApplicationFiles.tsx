@@ -30,6 +30,7 @@ function save(blob: Blob, name: string) {
 const details = (file: ApplicationFile) => `${fileTypeLabel(file.contentType)} · ${fileSize(file.size)}`;
 
 export function ApplicationFiles({
+  ngoId,
   status,
   files,
   generalUploads = true,
@@ -37,6 +38,7 @@ export function ApplicationFiles({
   onChange,
   onStale,
 }: {
+  ngoId?: string;
   status: ApplicationStatus;
   files: ApplicationFile[];
   generalUploads?: boolean;
@@ -95,7 +97,7 @@ export function ApplicationFiles({
       // Refused here exactly as the API would refuse it, before anything is sent.
       if (!check.ok) throw new ApiError(400, check.error, { file: fileErrorText(check.error, kind) });
       // Images go without their metadata (place, device): `checkFile` returned them clean.
-      const sent = await api.uploadFile(kind, check.type, check.bytes);
+      const sent = await api.uploadFile(kind, check.type, check.bytes, undefined, ngoId);
       onChange(withFile(files, sent.file), sent.revision);
       if (kind === "logo") return "Logo enviado.";
       if (kind === "social_contract") return "Contrato social enviado.";
@@ -132,7 +134,7 @@ export function ApplicationFiles({
               <span className="file__name"><strong>Contrato social enviado</strong><small>{details(contract)}</small></span>
               <button type="button" className="btn btn--small" disabled={busy} onClick={download(contract, 1)}>Baixar contrato social</button>
               {removable && (
-                <button type="button" className="btn btn--small" disabled={busy} onClick={remove(contract, "Contrato social")}>Remover contrato social</button>
+                <button type="button" className="btn btn--small" disabled={busy} onClick={remove(contract, "Contrato social")}>Retirar documento</button>
               )}
             </div>
           ) : editable ? (

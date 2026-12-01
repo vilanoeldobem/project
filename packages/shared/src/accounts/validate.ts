@@ -200,7 +200,10 @@ function validateSocialLinks(input: unknown): { links?: NgoSocialLinks; error?: 
   for (const network of Object.keys(NGO_SOCIAL_NETWORKS) as Array<keyof NgoSocialLinks>) {
     const value = (input as Record<string, unknown>)[network];
     if (value === undefined || (typeof value === "string" && !value.trim())) continue;
-    const { url } = validateExternalDonationUrl(value);
+    const text = typeof value === "string" ? value.trim() : "";
+    const address = /^https?:\/\//i.test(text) ? text.replace(/^http:/i, "https:")
+      : /^\/\//.test(text) ? `https:${text}` : `https://${text}`;
+    const { url } = validateExternalDonationUrl(address);
     if (!url) return { error: `Informe um link HTTPS público e válido para ${NGO_SOCIAL_NETWORKS[network]}.` };
     links[network] = url;
   }

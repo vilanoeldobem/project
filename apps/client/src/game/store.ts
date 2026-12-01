@@ -37,8 +37,8 @@ export type Panel =
   | { kind: "indicators" }
   | { kind: "environment" }
   | { kind: "account"; then?: Panel; reason?: LocalAction }
-  | { kind: "ngo"; lotId?: string }
-  | { kind: "ngo-profile" }
+  | { kind: "ngo"; lotId?: string; ngoId?: string }
+  | { kind: "ngo-profile"; ngoId?: string }
   | { kind: "npc"; npcId: string }
   // The expanded village (IMPL-0024, PROPOSTA): panels that say what is there today, no purchase and no claim.
   | { kind: "plot"; plotId: string }

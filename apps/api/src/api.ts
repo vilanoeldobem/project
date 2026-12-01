@@ -53,7 +53,7 @@ import { ngoLevel } from "@vila/shared/game/ngo-level";
 import { deleteFile, downloadFileAdmin, downloadOwnFile, filesBucket, noFilesTable, publicLogo, recoverFileUploads, removeLogoAdmin, uploadFile } from "./files";
 import { allowedOrigins, errorResponse, HttpError, json, noStore, NO_STORE } from "./http";
 import { mailConfigured } from "./mail";
-import { getApplication, submitApplication } from "./ngo";
+import { getApplication, listOwnApplications, submitApplication } from "./ngo";
 import { getProgress, postEvents } from "./progress";
 import { publicNgo } from "./public-ngo";
 import { estimatedPeople, registeredUsers } from "./impact";
@@ -435,6 +435,7 @@ async function accountRoute(request: Request, env: Env, url: URL): Promise<Respo
   if (is("GET", "/progress")) return getProgress(request, env);
   if (is("POST", "/progress/events")) return postEvents(request, env);
   if (is("GET", "/donations/my-title")) return getMyTitle(request, env);
+  if (is("GET", "/ngo/applications")) return listOwnApplications(request, env);
   if (is("GET", "/ngo/application")) return getApplication(request, env);
   if (is("POST", "/ngo/application")) return submitApplication(request, env);
   if (is("GET", "/ngo/public-profile")) return getOwnNgoProfile(request, env);

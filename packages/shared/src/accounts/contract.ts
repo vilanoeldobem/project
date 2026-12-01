@@ -151,6 +151,12 @@ export interface ApplicationDetail {
 export type ReviewAction = "start_review" | "approve" | "request_changes" | "reject";
 export type NgoPublicationAction = "publish" | "unpublish";
 
+export type OwnApplicationSummary = Pick<Application, "id" | "cnpj" | "name" | "status" | "lotId">;
+export interface OwnApplicationList {
+  applications: OwnApplicationSummary[];
+  socialContractUploads?: boolean;
+}
+
 /** The three DEC-015 checks the admin ticked before approving (recorded in the audit). */
 export interface EligibilityChecks {
   activeCnpj: boolean;
