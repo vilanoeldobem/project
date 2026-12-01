@@ -1,7 +1,7 @@
 /** The unified catalog keeps the v1 behavior and exposes the same engine with the catalog parameter. */
 import { describe, expect, it } from "vitest";
 
-import { applyEvent, EMPTY_PROGRESS } from "../progress";
+import { applyEvent, EMPTY_PROGRESS, MISSIONS } from "../progress";
 import { QUESTS } from "../quests";
 import { catalogFor, isStoryQuest, STORY_CATALOG, STORY_ENTRY_IDS, STORY_QUEST_IDS, V1_CATALOG } from "./catalog";
 import { applyEventIn, questStateIn } from "./engine";
@@ -11,7 +11,9 @@ describe("catalog", () => {
     expect(V1_CATALOG.quests).toBe(QUESTS);
     expect(V1_CATALOG.milestones).toEqual([]);
     expect(V1_CATALOG.quickMissions).toHaveLength(4);
-    expect(V1_CATALOG.quickMissions).toBe(STORY_CATALOG.quickMissions);
+    expect(V1_CATALOG.quickMissions).toBe(MISSIONS);
+    expect(STORY_CATALOG.quickMissions).toHaveLength(30);
+    expect(STORY_CATALOG.quickMissions.slice(0, MISSIONS.length)).toEqual(MISSIONS);
   });
 
   it("has no duplicate ids in the unified catalog", () => {

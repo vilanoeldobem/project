@@ -10,7 +10,9 @@ export type GameEvent =
   | { type: "gift"; x: number; z: number }
   /** The player clicked/tapped the ground to walk there. */
   | { type: "tap"; x: number; z: number }
-  | { type: "mission"; missionId: string };
+  | { type: "mission"; missionId: string }
+  /** A minigame cue: selection, correct match/placement, wrong check or win. Sound only. */
+  | { type: "game"; cue: "select" | "match" | "step" | "win" };
 
 type Listener = (e: GameEvent) => void;
 const listeners = new Set<Listener>();

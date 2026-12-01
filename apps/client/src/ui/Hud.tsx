@@ -1,10 +1,11 @@
 import { useEffect } from "react";
 
 import { activeInventoryIn, activeQuestsIn, catalogFor, questProgressIn, questStateIn } from "@vila/shared/game/quests-v2/catalog";
-import { minigameForInteraction } from "@vila/shared/game/quests-v2/minigames";
+import { gameById, minigameForInteraction } from "@vila/shared/game/quests-v2/minigames";
 import { STORY_WORLD } from "@vila/shared/game/quests-v2/world";
 import { NPCS, QUEST_INTERACTIONS, SITES } from "@vila/shared/game/world";
 import { lifeAction, lifePanel } from "../game/village-life";
+import { openMinigame } from "../game/minigame-play";
 import { storyInteractionFor } from "../game/story-games";
 import { type Nearby, type Panel, TOAST_MS, useVila } from "../game/store";
 import { useAccount } from "../lib/account";
@@ -50,6 +51,8 @@ export function actionLabel(nearby: NonNullable<Nearby>, readActive: boolean): s
       const site = SITES.find((x) => x.id === nearby.siteId);
       return site?.use === "park" ? "Ver parque" : site?.use === "square" ? "Ver praça" : "Ver prédio";
     }
+    case "minigame":
+      return `Jogar ${gameById(nearby.gameId)?.title ?? "minijogo"}`;
     case "life":
       return lifeAction(nearby.charId) ?? "Conversar";
   }
@@ -73,6 +76,8 @@ export function actionIcon(nearby: NonNullable<Nearby>, readActive: boolean): Ic
     case "plot":
     case "site":
       return "village";
+    case "minigame":
+      return "play";
   }
 }
 
@@ -136,6 +141,9 @@ export function activate(n: NonNullable<Nearby>, vila: Pick<ReturnType<typeof us
       return;
     case "site":
       vila.open({ kind: "site", siteId: n.siteId });
+      return;
+    case "minigame":
+      openMinigame(n.gameId, vila.open);
       return;
     case "life": {
       // The lines are chosen now, for where the character is and what it is doing; an unknown id opens nothing.

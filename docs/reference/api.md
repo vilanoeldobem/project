@@ -434,13 +434,15 @@ cadastro, o jogo abre a entrada por e-mail com o endereço preenchido para pedir
 | `GET /progress` | — | `{progress}` |
 | `POST /progress/events` | `{accountId, events: [{missionId, eventId}]}` (1 a 50) | `{progress}` |
 
-- `missionId` precisa existir em `MISSIONS` ou em `QUESTS` (`packages/shared/src/game/`); `eventId` precisa ser um que
-  o jogo produz para aquela missão: id de presente (`GIFTS`), `win`, id de terreno (`LOTS`), `panel`, ou, nas quests,
-  `accept`, `turn-in` e os ids de objetivo de `objectiveEventIds` (`KNOWN_EVENTS` em `apps/api/src/progress.ts`).
-  Qualquer item inválido → `400 bad_events` (nada é gravado).
+- `missionId` precisa existir entre as missões rápidas do catálogo (as quatro originais e as missões de primeira
+  vitória dos minijogos) ou em `QUESTS` (`packages/shared/src/game/`); `eventId` precisa ser um que o jogo produz para aquela missão: id de presente
+  (`GIFTS`), `win`, `win-calma`, `win-normal` ou `win-desafio` nos minijogos, id de terreno (`LOTS`), `panel`, ou, nas
+  quests, `accept`, `turn-in` e os ids de objetivo de `objectiveEventIds` (`KNOWN_EVENTS` em
+  `apps/api/src/progress.ts`). Pular um minijogo não grava evento de brincar. Qualquer item inválido → `400
+  bad_events` (nada é gravado).
 - Eventos de quest são gravados sempre (sem bandeira, IMPL-0037), mas só quando são uma transição válida na ordem
   recebida: um objetivo antes do `accept`, um `accept` com pré-requisito pendente ou um `turn-in` fora de hora recebem
-  `200` e não são gravados. As quatro missões rápidas valem sempre. O conteúdo e os valores de XP são PROPOSTA
+  `200` e não são gravados. As missões rápidas valem sempre. O conteúdo e os valores de XP são PROPOSTA
   (PEN-025); ver [quests.md](quests.md).
 - Idempotente: a chave primária `(user_id, mission_id, event_id)` torna um evento repetido inócuo. O progresso é
   refeito repetindo os eventos gravados, na ordem em que foram gravados, pelo mesmo `applyEvent` do cliente: cada

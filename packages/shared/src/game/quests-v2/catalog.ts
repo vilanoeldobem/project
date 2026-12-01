@@ -17,7 +17,7 @@ import * as B07 from "./books/book-07";
 import * as B08 from "./books/book-08";
 import * as B09 from "./books/book-09";
 import * as B10 from "./books/book-10";
-import { MINIGAMES } from "./minigames";
+import { MINIGAME_MILESTONES, MINIGAME_PLAY_MISSIONS, MINIGAMES } from "./minigames";
 import type { CatalogQuest, StoryCatalog, StoryQuest } from "./types";
 
 const BOOKS = [B01, B02, B03, B04, B05, B06, B07, B08, B09, B10] as const;
@@ -31,9 +31,9 @@ export const V1_CATALOG: StoryCatalog = {
 
 export const STORY_CATALOG: StoryCatalog = {
   quests: [...BOOKS.flatMap((book) => book.QUESTS), ...QUESTS, ...B00.QUESTS],
-  milestones: [...BOOKS.flatMap((book) => book.MILESTONES), ...B00.MILESTONES],
+  milestones: [...BOOKS.flatMap((book) => book.MILESTONES), ...B00.MILESTONES, ...MINIGAME_MILESTONES],
   minigames: MINIGAMES,
-  quickMissions: MISSIONS,
+  quickMissions: [...MISSIONS, ...MINIGAME_PLAY_MISSIONS],
 };
 
 export { activeInventoryIn, activeQuestsIn, applyEventIn, canAcceptIn, prerequisitesOf, questProgressIn, questStateIn } from "./engine";
@@ -67,13 +67,13 @@ export function catalogFor(v1: boolean, v2: boolean): StoryCatalog {
   const epilogue = v1 ? QUESTS : [];
   return {
     quests: [...books, ...epilogue, ...postgame],
-    milestones: v2 ? STORY_CATALOG.milestones : [],
+    milestones: v2 ? STORY_CATALOG.milestones : MINIGAME_MILESTONES,
     minigames: MINIGAMES,
-    quickMissions: MISSIONS,
+    quickMissions: STORY_CATALOG.quickMissions,
   };
 }
 
 export { CREDITS, EPILOGUE_FINAL_QUESTS, FINAL_SCENE, finalSceneReady } from "./books/book-00-epilogue";
 
 export const STORY_QUEST_IDS: ReadonlySet<string> = new Set(STORY_CATALOG.quests.map((q) => q.id));
-export const STORY_ENTRY_IDS: ReadonlySet<string> = new Set([...STORY_QUEST_IDS, ...MISSIONS.map((m) => m.id)]);
+export const STORY_ENTRY_IDS: ReadonlySet<string> = new Set([...STORY_QUEST_IDS, ...STORY_CATALOG.quickMissions.map((m) => m.id)]);

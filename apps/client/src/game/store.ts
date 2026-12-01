@@ -9,6 +9,7 @@ import { events } from "./events";
 import { planWalk, sim } from "./sim";
 import { cancelDraft } from "../lib/pix-draft";
 import type { StoryGameId } from "./story-games";
+import type { MinigameId } from "@vila/shared/game/quests-v2/minigames";
 
 export const LOCAL_ACCOUNT_ACTIONS = {
   donation: "abrir a página de pagamento da ONG",
@@ -17,7 +18,7 @@ export const LOCAL_ACCOUNT_ACTIONS = {
   game: "começar o minijogo",
 } as const;
 export type LocalAction = keyof typeof LOCAL_ACCOUNT_ACTIONS;
-type MissionClaim = { eventId: string; title: string; owner: string | null };
+type MissionClaim = { eventIds: string[]; title: string; owner: string | null };
 
 export type Panel =
   | { kind: "none" }
@@ -69,6 +70,8 @@ export type Nearby =
   | { kind: "shop"; shopId: string }
   | { kind: "billboard"; billboardId: string }
   | { kind: "site"; siteId: string }
+  // A minigame anchor of the village (IMPL-0038): a game offered at its ground marker.
+  | { kind: "minigame"; gameId: MinigameId }
   // A character of the village that stands near (IMPL-0025, PROPOSTA): offered only when nothing above is in reach.
   | { kind: "life"; charId: string }
   | null;
@@ -92,6 +95,8 @@ export function sameNearby(a: Nearby, b: Nearby): boolean {
       return b.kind === "billboard" && a.billboardId === b.billboardId;
     case "site":
       return b.kind === "site" && a.siteId === b.siteId;
+    case "minigame":
+      return b.kind === "minigame" && a.gameId === b.gameId;
     case "life":
       return b.kind === "life" && a.charId === b.charId;
     case "tree":
@@ -354,11 +359,17 @@ export const useVila = create<VilaState>((set, get) => ({
     if (!claim || !s.localActor || !s.requireLocalAccount("mission")) return;
     if (!claim.owner || claim.owner !== s.localActor() || claim.owner !== s.progressOwner) return;
     // Nothing is replayed on login. A second click recomputes eligibility with today's progress and catalog.
-    const { progress, completed } = nextEvent(s.progress, missionId, claim.eventId);
     const remaining = { ...s.missionClaims };
     delete remaining[missionId];
     set({ missionClaims: remaining });
-    if (completed && progress !== s.progress) finishEvent(s.progress, progress, completed);
+    let progress = s.progress;
+    let completedMission: Mission | undefined;
+    for (const eventId of claim.eventIds) {
+      const result = nextEvent(progress, missionId, eventId);
+      progress = result.progress;
+      if (result.completed) completedMission = result.completed;
+    }
+    if (progress !== s.progress) finishEvent(s.progress, progress, completedMission);
   },
   panel: { kind: "none" },
   menu: null,
@@ -467,8 +478,10 @@ export const useVila = create<VilaState>((set, get) => ({
       } else {
         // Proximity and panel visits may fire every frame. Exploration stays available and no XP is given here.
         const claims = get().missionClaims;
-        if (claims[missionId]?.owner === owner && claims[missionId]?.eventId === eventId) return;
-        set({ missionClaims: { ...claims, [missionId]: { eventId, title: completed.title, owner } } });
+        const claim = claims[missionId];
+        if (claim?.owner === owner && claim.eventIds.includes(eventId)) return;
+        const eventIds = claim?.owner === owner ? [...claim.eventIds, eventId] : [eventId];
+        set({ missionClaims: { ...claims, [missionId]: { eventIds, title: completed.title, owner } } });
         get().notify("Seu último objetivo está pronto. Abra Missões para confirmar a conclusão.");
         return;
       }

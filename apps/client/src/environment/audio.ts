@@ -178,6 +178,20 @@ export class GameAudio {
     osc.stop(at + len + 0.05);
   }
 
+  /** A calm minigame cue: one soft tone, a two-note rise, a short pluck or a three-note win. */
+  gameCue(cue: "select" | "match" | "step" | "win") {
+    if (!this.voice(cue === "win" ? 0.7 : 0.35)) return;
+    const at = this.ctx.currentTime + 0.02;
+    if (cue === "select") this.tone("sine", 620, at, 0.09, 0.045, this.sfx);
+    else if (cue === "match") {
+      this.tone("triangle", 660, at, 0.12, 0.06, this.sfx);
+      this.tone("triangle", 880, at + 0.08, 0.18, 0.05, this.sfx);
+    } else if (cue === "step") this.tone("square", 300, at, 0.06, 0.025, this.sfx);
+    else {
+      [523, 660, 784].forEach((f, i) => this.tone("triangle", f, at + i * 0.09, 0.32, 0.06, this.sfx));
+    }
+  }
+
   private bells(volume: number, n: number, notes: number[], spacing: number, to: AudioNode, start = this.ctx.currentTime + 0.05) {
     for (let i = 0; i < n; i++) {
       const at = start + i * (spacing + Math.random() * 0.05);
