@@ -93,7 +93,7 @@ const providerUnavailable = (error: unknown): never => {
  * Only the two documented causes count: validation errors that mention a subconta are real refusals.
  */
 const subAccountsUnavailable = (error: unknown): boolean =>
-  error instanceof ProviderError && /fun[çc][ãa]o\s+n[ãa]o\s+habilitada|insufficient permissions/i.test(error.detail);
+  error instanceof ProviderError && /fun[çc][ãa]o\s+n[ãa]o\s+habilitada|insufficient[-_\s]+permissions/i.test(error.detail);
 
 /** AbacatePay selects the environment by key: both modes use the same base URL. */
 function providerApiKey(env: Env): string {
@@ -187,16 +187,20 @@ export function subAccountIdError(env: Env, id: string): string | null {
  * so calling this again is safe. On a non-production sandbox without the feature enabled, returns the local
  * `dev_sacc_<cnpj>` marker instead of failing the whole configuration screen.
  */
-export async function createOrGetSubAccount(env: Env, input: { name: string; taxId: string; externalId: string }): Promise<{ id: string; devMode: boolean }> {
+export async function createOrGetSubAccount(env: Env, input: { name: string; taxId: string; externalId: string }, verifyBeneficiary = false): Promise<{ id: string; devMode: boolean }> {
   // The provider's string limit counts Unicode code points in the name sent to it.
   if (!input.name.trim() || Array.from(input.name).length > 100) throw new HttpError(400, "invalid_subaccount_name");
   try {
     const data = await callProvider(env, "POST", "/sub-accounts/create", { name: input.name, taxId: input.taxId, externalId: input.externalId });
     const id = text(data.id);
     if (!id || !SUB_ACCOUNT_ID.test(id)) throw new ProviderError("invalid_sub_account_id");
+    if (verifyBeneficiary && (
+      !id.startsWith("sacc_") || text(data.taxId)?.replace(/[./-]/g, "") !== input.taxId ||
+      data.devMode !== (env.ENVIRONMENT !== "production")
+    )) throw new HttpError(409, "subaccount_beneficiary_unverified");
     return { id, devMode: data.devMode === true };
   } catch (error) {
-    if (subAccountsUnavailable(error) && env.ENVIRONMENT !== "production") return { id: `dev_sacc_${input.taxId}`, devMode: true };
+    if (subAccountsUnavailable(error) && env.ENVIRONMENT !== "production" && !verifyBeneficiary) return { id: `dev_sacc_${input.taxId}`, devMode: true };
     if (subAccountsUnavailable(error)) throw new HttpError(409, "subaccounts_unavailable");
     return providerUnavailable(error);
   }

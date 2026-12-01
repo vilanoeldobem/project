@@ -23,7 +23,7 @@ import { validatePublicNgoProfile } from "@vila/shared/accounts/validate";
 import { validateExternalDonationUrl } from "@vila/shared/donations/contract";
 
 import { newId } from "./crypto";
-import { readNgoPayment } from "./donations";
+import { provisionApprovedNgoPayment, readNgoPayment } from "./donations";
 import { socialContractBucket } from "./files";
 import { HttpError, json, NO_STORE, readJson } from "./http";
 import { notifyNgoApplicant } from "./mail";
@@ -192,6 +192,9 @@ export async function decide(request: Request, env: Env, id: string): Promise<Re
     throw new HttpError(409, approvedLink || (latest && latest.revision !== row.revision) ? "stale_revision" : "bad_transition");
   }
   const after = await db.prepare(`${APPLICATION_QUERY} WHERE n.id = ?`).bind(id).first<NgoRow>();
-  const email = action === "start_review" ? undefined : await notifyNgoApplicant(env, id, row.name, action, token);
-  return json({ application: applicationView(after!), ...(email ? { email } : {}) }, { headers: NO_STORE });
+  const [email, payment] = await Promise.all([
+    action === "start_review" ? undefined : notifyNgoApplicant(env, id, row.name, action, token),
+    action === "approve" ? provisionApprovedNgoPayment(env, row, admin.id) : undefined,
+  ]);
+  return json({ application: applicationView(after!), ...(email ? { email } : {}), ...(payment ? { payment } : {}) }, { headers: NO_STORE });
 }

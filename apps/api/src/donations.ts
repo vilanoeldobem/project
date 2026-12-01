@@ -39,7 +39,7 @@
  * Money is integer cents. Nothing here logs a key, a secret, a CNPJ or payer data; the audit rows carry ids and
  * amounts, never the payment link or the proof reference.
  */
-import type { NgoPayment } from "@vila/shared/accounts/contract";
+import type { NgoPayment, NgoPaymentProvision } from "@vila/shared/accounts/contract";
 import { isValidCnpj } from "@vila/shared/accounts/validate";
 import {
   computeDonationSplit,
@@ -216,6 +216,48 @@ export async function readNgoPayment(env: Env, ngoId: string): Promise<NgoPaymen
         updatedAt: row.updated_at,
       }
     : null;
+}
+
+/** The approval is already committed. A provider failure leaves the approved NGO with Pix pending. */
+export async function provisionApprovedNgoPayment(
+  env: Env,
+  ngo: { id: string; name: string; cnpj: string; revision: number },
+  actor: string,
+): Promise<NgoPaymentProvision | undefined> {
+  const db = env.DB!;
+  try {
+    const payment = await readNgoPayment(env, ngo.id);
+    if (payment?.method !== "abacatepay") return;
+    if (env.DONATIONS_ENABLED !== "true") return { status: "pending", reason: "pix_disabled" };
+    if (payment.subAccountId) return subAccountIdError(env, payment.subAccountId)
+      ? { status: "pending", reason: "subaccount_beneficiary_unverified" }
+      : { status: "linked" };
+    if (!isValidCnpj(ngo.cnpj)) return { status: "pending", reason: "subaccount_beneficiary_unverified" };
+
+    const eligible = `EXISTS (
+      SELECT 1 FROM ngos n JOIN ngo_payment_configs p ON p.ngo_id = n.id
+      WHERE n.id = ? AND n.revision = ? AND n.cnpj = ? AND n.status = 'published'
+        AND p.payment_method = 'abacatepay' AND p.sub_account_id IS NULL
+        AND EXISTS (SELECT 1 FROM lots l WHERE l.ngo_id = n.id AND l.state = 'published')
+        AND NOT EXISTS (SELECT 1 FROM ngo_withdrawals w WHERE w.ngo_id = n.id)
+    ) AND ${STILL_ADMIN}`;
+    const subject = [ngo.id, ngo.revision, ngo.cnpj, actor] as const;
+    if (!await db.prepare(`SELECT 1 WHERE ${eligible}`).bind(...subject).first()) return { status: "pending", reason: "stale_revision" };
+    const { id: subAccountId } = await createOrGetSubAccount(env, { name: ngo.name, taxId: ngo.cnpj, externalId: ngo.id }, true);
+    const now = new Date().toISOString();
+    const [, saved] = await db.batch([
+      db.prepare(`INSERT INTO audit_events (id, actor, action, subject, detail)
+        SELECT ?, ?, 'ngo.payment_config', ?, json_object('method','abacatepay','source','approval','revision',?) WHERE ${eligible}`)
+        .bind(newId(), actor, `ngo:${ngo.id}`, ngo.revision, ...subject),
+      db.prepare(`UPDATE ngo_payment_configs SET sub_account_id = ?, updated_by = ?, updated_at = ?
+        WHERE ngo_id = ? AND ${eligible}`)
+        .bind(subAccountId, actor, now, ngo.id, ...subject),
+    ]);
+    return saved.meta.changes ? { status: "linked" } : { status: "pending", reason: "stale_revision" };
+  } catch (error) {
+    if (!(error instanceof HttpError)) console.error("ngo_payment_provision_error", error instanceof Error ? error.name : "unknown");
+    return { status: "pending", reason: error instanceof HttpError ? error.code : "payment_provider_unavailable" };
+  }
 }
 
 /* ------------------------------------------------------------------ public */
@@ -1074,7 +1116,7 @@ export async function adminUpdateNgoPayment(request: Request, env: Env, id: stri
     if (given && body.revision === undefined) throw new HttpError(400, "revision_required");
     const givenError = given ? subAccountIdError(env, given) : null;
     if (givenError) throw new HttpError(400, "invalid", { subAccountId: givenError });
-    subAccountId = given || (await createOrGetSubAccount(env, { name: ngo.name, taxId: ngo.cnpj, externalId: ngo.id })).id;
+    subAccountId = given || (await createOrGetSubAccount(env, { name: ngo.name, taxId: ngo.cnpj, externalId: ngo.id }, env.ENVIRONMENT === "production")).id;
   }
   const now = new Date().toISOString();
   // Provisioning can finish after a resubmission. Save and audit only the identity this request read.

@@ -45,7 +45,7 @@ function stubProvider(): void {
       if (subAccountFailure) return reply(subAccountFailure.status, subAccountFailure.body);
       const taxId = String(body?.taxId ?? "");
       call.returnedSubAccountId = `sacc_${taxId}`;
-      return reply(200, { data: { id: call.returnedSubAccountId, devMode: true }, error: null, success: true });
+      return reply(200, { data: { id: call.returnedSubAccountId, taxId, devMode: env.ENVIRONMENT !== "production" }, error: null, success: true });
     }
     if (url.pathname.endsWith("/transparents/create")) {
       chargeCounter++;
@@ -921,6 +921,68 @@ describe("NGO applications and donation destinations", () => {
     donationUrl: "https://ong.org.br/doar",
   };
 
+  it("links the approved NGO by CNPJ exactly once and uses that subaccount for directed Pix", async () => {
+    const sent = await call("POST", "/ngo/application", { ...APPLICATION, accountId: "applicant", paymentMethod: "abacatepay" }, "applicant");
+    expect(sent.status).toBe(201);
+    const { application } = await sent.json() as { application: { id: string; revision: number } };
+    expect(calls).toEqual([]);
+    const approve = () => call("POST", `/admin/applications/${application.id}/decision`, { action: "approve", revision: application.revision, checks: APPLICATION.declarations });
+    expect(await (await approve()).json()).toMatchObject({ application: { status: "published" }, payment: { status: "linked" } });
+    expect((await approve()).status).toBe(409);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ path: "/v2/sub-accounts/create", body: { taxId: APPLICATION.cnpj, externalId: application.id } });
+    expect(await (await call("GET", `/ngos/${application.id}/donation-info`)).json()).toMatchObject({ enabled: true });
+    expect((await pix({ targetKind: "ngo", ngoId: application.id, amountCents: 1000 }, "donor")).status).toBe(201);
+    expect(calls[1].body).toMatchObject({ data: { splits: [{ subAccountId: `sacc_${APPLICATION.cnpj}` }] } });
+  });
+
+  it.each([
+    ["conflicting CNPJ", 200, { data: { id: "sacc_wrong", taxId: "11444777000161", devMode: true } }, "subaccount_beneficiary_unverified"],
+    ["insufficient permissions", 401, { error: "insufficient-permissions" }, "subaccounts_unavailable"],
+  ])("keeps the approved house and prevents Pix after %s", async (_case, status, body, reason) => {
+    subAccountFailure = { status, body };
+    const sent = await call("POST", "/ngo/application", { ...APPLICATION, accountId: "applicant", paymentMethod: "abacatepay" }, "applicant");
+    const { application } = await sent.json() as { application: { id: string; revision: number } };
+    const decision = await call("POST", `/admin/applications/${application.id}/decision`, {
+      action: "approve", revision: application.revision, checks: APPLICATION.declarations,
+    });
+    expect(decision.status).toBe(200);
+    expect(await decision.json()).toMatchObject({ application: { status: "published" }, payment: { status: "pending", reason } });
+    expect(await (await call("GET", `/ngos/${application.id}/donation-info`)).json()).toMatchObject({ enabled: false });
+    expect(db.sql("SELECT sub_account_id FROM ngo_payment_configs WHERE ngo_id = ?", application.id)).toEqual([{ sub_account_id: null }]);
+    expect((await pix({ targetKind: "ngo", ngoId: application.id, amountCents: 1000 }, "donor")).status).toBe(409);
+  });
+
+  it("keeps payments disabled on approval when the integrated Pix flag is off", async () => {
+    env.DONATIONS_ENABLED = "false";
+    const sent = await call("POST", "/ngo/application", { ...APPLICATION, accountId: "applicant", paymentMethod: "abacatepay" }, "applicant");
+    const { application } = await sent.json() as { application: { id: string; revision: number } };
+    const decision = await call("POST", `/admin/applications/${application.id}/decision`, {
+      action: "approve", revision: application.revision, checks: APPLICATION.declarations,
+    });
+    expect(await decision.json()).toMatchObject({ application: { status: "published" }, payment: { status: "pending", reason: "pix_disabled" } });
+    expect(calls).toEqual([]);
+  });
+
+  it("does not install or audit an automatic link when another decision changes the receiving method", async () => {
+    const sent = await call("POST", "/ngo/application", { ...APPLICATION, accountId: "applicant", paymentMethod: "abacatepay" }, "applicant");
+    const { application } = await sent.json() as { application: { id: string; revision: number } };
+    const provider = globalThis.fetch;
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await provider(input, init);
+      db.sql("UPDATE ngo_payment_configs SET payment_method = 'external_link', donation_url = 'https://ong.example/doar', link_validated = 1 WHERE ngo_id = ?", application.id);
+      return response;
+    });
+    const decision = await call("POST", `/admin/applications/${application.id}/decision`, {
+      action: "approve", revision: application.revision, checks: APPLICATION.declarations,
+    });
+    expect(await decision.json()).toMatchObject({ application: { status: "published" }, payment: { status: "pending", reason: "stale_revision" } });
+    expect(db.sql("SELECT payment_method, sub_account_id FROM ngo_payment_configs WHERE ngo_id = ?", application.id)).toEqual([
+      { payment_method: "external_link", sub_account_id: null },
+    ]);
+    expect(db.sql("SELECT id FROM audit_events WHERE action = 'ngo.payment_config'")).toEqual([]);
+  });
+
   it("keeps a late Pix confirmation with the withdrawn NGO after its lot is reassigned", async () => {
     env.NGO_WITHDRAWAL_ENABLED = "true";
     const lotId = "ring2-01";
@@ -1059,7 +1121,10 @@ describe("NGO applications and donation destinations", () => {
     await db.prepare("UPDATE ngos SET status='changes_requested' WHERE id=?").bind(NGO).run();
     env.DONATIONS_ENABLED = flag;
     expect((await resubmit(PRIMARY_CNPJ)).status).toBe(200);
+    expect(db.sql("SELECT sub_account_id FROM ngo_payment_configs WHERE ngo_id=?", NGO)[0].sub_account_id).toBeNull();
+    subAccountFailure = { status: 503, body: { error: "temporarily unavailable" } };
     expect((await approve()).status).toBe(200);
+    subAccountFailure = null;
     env.DONATIONS_ENABLED = "true";
     calls = [];
     const refused = await pix(target, "donor");
