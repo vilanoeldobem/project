@@ -93,6 +93,15 @@ export function NonogramBoard({
     onAttempt();
   };
 
+  /** Move the cursor between rows to read their clues without painting a cell. */
+  const moveRow = (delta: number) => {
+    const row = Math.floor(cursor / size);
+    const nextRow = Math.max(0, Math.min(size - 1, row + delta));
+    const next = nextRow * size + (cursor % size);
+    setCursor(next);
+    cells.current[next]?.focus();
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (frozen) return;
     const row = Math.floor(cursor / size);
@@ -215,7 +224,25 @@ export function NonogramBoard({
         {board}
       </div>
       <p className="nonogram-row-hint" role="status" aria-live="polite">
-        Linha {Math.floor(cursor / size) + 1}: {rowClueText(Math.floor(cursor / size))}
+        <button
+          type="button"
+          className="btn btn--chip"
+          aria-label="Linha anterior"
+          disabled={frozen || cursor < size}
+          onClick={() => moveRow(-1)}
+        >
+          ◀
+        </button>
+        <span>Linha {Math.floor(cursor / size) + 1}: {rowClueText(Math.floor(cursor / size))}</span>
+        <button
+          type="button"
+          className="btn btn--chip"
+          aria-label="Próxima linha"
+          disabled={frozen || cursor >= count - size}
+          onClick={() => moveRow(1)}
+        >
+          ▶
+        </button>
       </p>
       <div className="game-actions game-actions--board">
         <button

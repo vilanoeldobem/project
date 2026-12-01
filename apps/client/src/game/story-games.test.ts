@@ -23,6 +23,7 @@ import {
   storyInteractionFor,
   type Difficulty,
   type MatchPuzzle,
+  type MosaicPuzzle,
   type OrderPuzzle,
   type Puzzle,
   type StoryGameId,
@@ -173,6 +174,17 @@ describe("story games", () => {
         expect(mosaicCorrect(puzzle, puzzle.solution.slice(0, -1))).toBe(false);
       }
     }
+  });
+
+  it("accepts a symmetric mosaic with a tile on the mirror axis", () => {
+    const puzzle = storyGame("mosaico-do-coreto")!.build("calma", "seed-0") as MosaicPuzzle;
+    expect(puzzle.size).toBe(3);
+    expect(mosaicCorrect(puzzle, [...puzzle.solution, "m-1-1"])).toBe(true);
+    const free = [0, 1, 2].map((row) => `m-${row}-0`).find((id) => !puzzle.lit.includes(id))!;
+    const mirror = `m-${free.split("-")[1]}-2`;
+    expect(mosaicCorrect(puzzle, [...puzzle.solution, free])).toBe(false);
+    expect(mosaicCorrect(puzzle, [...puzzle.solution, free, mirror])).toBe(true);
+    expect(mosaicCorrect(puzzle, puzzle.solution.slice(0, -1))).toBe(false);
   });
 
   it.each(STORY_GAMES.map((game) => [game.id, game] as const))("%s is deterministic and varies its display", (id, game) => {

@@ -695,7 +695,7 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 .nonogram-cell--crossed { background: var(--cream-2); color: var(--red); }
 .nonogram-cell.is-cursor { outline: 3px solid var(--gold); outline-offset: -3px; z-index: 1; }
 .nonogram-cell:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-.nonogram-row-hint { display: none; margin: 0; color: var(--ink-2); font-size: .78rem; font-weight: 800; }
+.nonogram-row-hint { display: none; margin: 0; align-items: center; justify-content: center; gap: 6px; color: var(--ink-2); font-size: .78rem; font-weight: 800; }
 
 /* Oficina dos Presentes: the tray, the silhouette and seven non-colour piece patterns. */
 .packing-scene { display: grid; gap: 8px; max-width: 620px; margin: 4px auto 14px; }
@@ -710,7 +710,7 @@ small { color: var(--ink-2); font-size: 0.82rem; }
 .packing-mark--diamond { background: var(--red); clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
 .packing-mark--grid { background-color: var(--gold-2); background-image: linear-gradient(var(--pine) 1px, transparent 1px), linear-gradient(90deg, var(--pine) 1px, transparent 1px); background-size: 6px 6px; }
 .packing-mark--snow { background: radial-gradient(circle at 30% 30%, var(--cream) 1px, transparent 2px), radial-gradient(circle at 70% 70%, var(--cream) 1px, transparent 2px), var(--pine); }
-.game-board--packing { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; max-width: 420px; margin: 0 auto; padding: 8px; border: 3px solid var(--pine); border-radius: 14px; background: var(--cream-2); }
+.game-board--packing { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px; width: min(100%, 420px); margin: 0 auto; padding: 8px; border: 3px solid var(--pine); border-radius: 14px; background: var(--cream-2); }
 .packing-cell { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; min-height: 0; padding: 0; border: 1px solid var(--sheet-line); border-radius: 6px; background: var(--cream); cursor: pointer; }
 .packing-cell .packing-mark { width: 100%; height: 100%; }
 .packing-cell--outside { background: var(--cream-2); border-style: dashed; cursor: default; opacity: .45; }
@@ -754,7 +754,7 @@ small { color: var(--ink-2); font-size: 0.82rem; }
   .nonogram-col-clues { grid-column: 1; }
   .nonogram-row-clues { display: none; }
   .nonogram-board { grid-column: 1; }
-  .nonogram-row-hint { display: block; }
+  .nonogram-row-hint { display: flex; }
   .scale-board { grid-template-columns: 1fr; padding-top: 0; }
   .scale-board::before { display: none; }
   .game-jump .game-icon { width: 14px; height: 14px; }

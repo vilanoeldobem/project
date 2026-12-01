@@ -12,7 +12,7 @@
  */
 import type { ApplyResult, Mission, Progress } from "../progress";
 import type { InventoryItem, QuestState } from "../quests";
-import { isMinigameEventId, isMinigamePlayMission, settleMinigameMilestonesIn } from "./minigames";
+import { isMinigameEventId, isMinigamePlayMission, minigameMissionEvents, settleMinigameMilestonesIn } from "./minigames";
 import type { CatalogQuest, StoryCatalog } from "./types";
 
 const seenKey = (questId: string, eventId: string) => `${questId}:${eventId}`;
@@ -75,6 +75,8 @@ export function activeInventoryIn(catalog: StoryCatalog, p: Progress): Inventory
 }
 
 function applyQuickEvent(p: Progress, mission: Mission, eventId: string): ApplyResult {
+  const allowed = isMinigamePlayMission(mission.id) ? minigameMissionEvents(mission.id) : undefined;
+  if (allowed && !allowed.has(eventId)) return { progress: p };
   const key = `${mission.id}:${eventId}`;
   if (p.seen[key]) return { progress: p };
   // A quick mission already done still records a canonical play event (a difficulty win after the first win),

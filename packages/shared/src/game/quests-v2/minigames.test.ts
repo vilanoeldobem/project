@@ -116,6 +116,16 @@ describe("play XP and mastery", () => {
     expect(p.xp).toBe(80);
   });
 
+  it("accepts a mastery mission only with its own difficulty", () => {
+    const mission = "minigame-grade-do-campanario-desafio";
+    for (const eventId of ["win", "win-calma", "win-normal"]) {
+      expect(applyEventIn(STORY_CATALOG, EMPTY_PROGRESS, mission, eventId).progress).toBe(EMPTY_PROGRESS);
+    }
+    const done = applyEventIn(STORY_CATALOG, EMPTY_PROGRESS, mission, "win-desafio");
+    expect(done.progress.xp).toBe(25);
+    expect(done.progress.completed[mission]).toBe(true);
+  });
+
   it("settles five and ten distinct wins, then all eighteen and the challenge", () => {
     const five = ["sino-afinado", "fio-do-tempo", "treno-na-neve", "coro-dos-nomes", "mapa-das-estrelas"] as const;
     const ten = [...five, "lago-dos-reflexos", "ponte-das-pegadas", "forno-da-memoria", "jardim-das-estacoes", "oficina-dos-presentes"] as const;

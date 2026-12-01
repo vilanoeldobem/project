@@ -34,6 +34,7 @@ Cada versão indica o schema D1 que entrega.
 
 ### Fixed
 
+- Minijogos: o tabuleiro da Oficina ocupa a largura disponível no celular e no desktop; cada missão de maestria só aceita o seu `win-<dificuldade>`; o Caderno guarda as vitórias das duas dificuldades até uma confirmação e paga o XP uma vez; o nonograma lê a pista da linha pelo seletor sem pintar; a Balança encerra a rodada na resposta errada; o Mosaico aceita um tabuleiro simétrico com telha no eixo; as âncoras do Correio do Polo e do Campanário não terminam mais na ação de um NPC; os dois verificadores usam caminhos nativos no Windows.
 - NPCs de missão: o marcador `!` lê o mesmo catálogo do diálogo e já não anuncia uma missão bloqueada por um portão que não existe (IMPL-0037); cada personagem repetido por um livro é desenhado e rotulado uma vez; o atril da doação não toma o botão de ação de um NPC ao alcance.
 - O painel da candidatura distingue o recebimento salvo da ONG, a escolha do formulário e a publicação da casa. O painel exige a conferência do link próprio e valida o split da ONG ou da parceira global antes de salvar.
 - O teste de Pix concorrente verifica as duas repetições enquanto o provedor de teste ainda processa a primeira cobrança, sem depender de um temporizador.

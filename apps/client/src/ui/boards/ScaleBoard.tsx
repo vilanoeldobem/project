@@ -41,6 +41,8 @@ export function ScaleBoard({
   const [weighings, setWeighings] = useState(0);
   const [result, setResult] = useState<ScaleOutcome | null>(null);
   const [status, setStatus] = useState("");
+  const [lost, setLost] = useState(false);
+  const stopped = frozen || lost;
   const settled = useRef(false);
 
   const sideOf = (side: Side) => puzzle.goods.filter((good) => sides[good.id] === side);
@@ -55,7 +57,7 @@ export function ScaleBoard({
         : "Coloque as porções e pese.";
 
   const place = (side: Side) => {
-    if (frozen || !selectedGood) return;
+    if (stopped || !selectedGood) return;
     setSides((current) => ({ ...current, [selectedGood.id]: side }));
     setSelected(null);
     setResult(null);
@@ -64,7 +66,7 @@ export function ScaleBoard({
   };
 
   const returnGood = (id: string) => {
-    if (frozen) return;
+    if (stopped) return;
     setSides((current) => ({ ...current, [id]: undefined }));
     setResult(null);
     setStatus("");
@@ -72,7 +74,7 @@ export function ScaleBoard({
   };
 
   const weigh = () => {
-    if (frozen || settled.current || weighings >= puzzle.weighings) return;
+    if (stopped || settled.current || weighings >= puzzle.weighings) return;
     const left = sideOf("left").map((good) => good.id);
     const right = sideOf("right").map((good) => good.id);
     if (left.length === 0 && right.length === 0) {
@@ -92,7 +94,7 @@ export function ScaleBoard({
   };
 
   const accuse = () => {
-    if (frozen || settled.current) return;
+    if (stopped || settled.current) return;
     if (!selectedGood) {
       setStatus("Escolha a porção que você acha mais pesada.");
       return;
@@ -108,12 +110,9 @@ export function ScaleBoard({
       return;
     }
     cue("step");
+    setLost(true);
     onAttempt();
-    setStatus(
-      weighings >= puzzle.weighings
-        ? "Não é esta porção. As pesagens terminaram; recomece quando quiser."
-        : "Não é esta porção. A balança continua disponível."
-    );
+    setStatus("Não é esta porção. A rodada terminou; toque em Tentar outra vez.");
   };
 
   const pan = (side: Side) => {
@@ -131,7 +130,7 @@ export function ScaleBoard({
                 data-good={good.id}
                 data-place={side}
                 aria-label={`Tirar ${good.label} do prato ${side === "left" ? "esquerdo" : "direito"}`}
-                disabled={frozen}
+                disabled={stopped}
                 onClick={() => returnGood(good.id)}
               >
                 <Parcel good={good} />
@@ -144,7 +143,7 @@ export function ScaleBoard({
           type="button"
           className="btn scale-drop"
           data-pan={side}
-          disabled={frozen || !selectedGood}
+          disabled={stopped || !selectedGood}
           aria-label={selectedGood ? `Colocar ${selectedGood.label} no prato ${side === "left" ? "esquerdo" : "direito"}` : `Escolha uma porção para o prato ${side === "left" ? "esquerdo" : "direito"}`}
           onClick={() => place(side)}
         >
@@ -183,7 +182,7 @@ export function ScaleBoard({
             data-place="tray"
             aria-pressed={selected === good.id}
             aria-label={`${good.label}${selected === good.id ? ", escolhida" : ""}`}
-            disabled={frozen || Boolean(sides[good.id])}
+            disabled={stopped || Boolean(sides[good.id])}
             onClick={() => setSelected(selected === good.id ? null : good.id)}
           >
             <Parcel good={good} />
@@ -196,7 +195,7 @@ export function ScaleBoard({
           type="button"
           className={`btn${weighings < puzzle.weighings ? " btn--primary" : ""}`}
           data-weigh
-          disabled={frozen || weighings >= puzzle.weighings || (total("left") === 0 && total("right") === 0)}
+          disabled={stopped || weighings >= puzzle.weighings || (total("left") === 0 && total("right") === 0)}
           onClick={weigh}
         >
           Pesar
@@ -205,7 +204,7 @@ export function ScaleBoard({
           type="button"
           className={`btn${weighings >= puzzle.weighings ? " btn--primary" : ""}`}
           data-accuse
-          disabled={frozen || !selectedGood || weighings < 1}
+          disabled={stopped || !selectedGood || weighings < 1}
           onClick={accuse}
         >
           Apontar a mais pesada

@@ -176,9 +176,15 @@ export function StoryGamePanel({
       case "deduce":
         if (deduceCorrect(puzzle, pairs)) return win();
         return wrong(`${deduceScore(puzzle, pairs)} de ${puzzle.letters.length} cartas entregues. Tente outra vez.`);
-      case "mosaic":
+      case "mosaic": {
         if (mosaicCorrect(puzzle, chosen)) return win();
-        return wrong(`${mosaicScore(puzzle, chosen)} de ${puzzle.solution.length} telhas. Tente outra vez.`);
+        const score = mosaicScore(puzzle, chosen);
+        return wrong(
+          score === puzzle.solution.length
+            ? "O desenho já tem as telhas do modelo, mas o reflexo ainda não fecha. Tente outra vez."
+            : `${score} de ${puzzle.solution.length} telhas. Tente outra vez.`
+        );
+      }
     }
   };
 

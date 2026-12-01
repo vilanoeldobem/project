@@ -2,12 +2,13 @@
 // No account, remote API, analytics, or persistent telemetry is used.
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const out = new URL("../verify-output/", import.meta.url).pathname;
+const out = fileURLToPath(new URL("../verify-output/", import.meta.url));
 mkdirSync(out, { recursive: true });
 const server = await createServer({ root, mode: "workers", logLevel: "error", server: { host: "127.0.0.1", port: 0, hmr: false } });
 let browser;
@@ -123,9 +124,9 @@ try {
     await button("Voltar aos minijogos").click();
     await launchGame(game);
     const shots = game.id === "grade-do-campanario"
-      ? {before: out + "minigames-16-grade-antes.png", after: out + "minigames-17-grade-vitoria.png"}
+      ? {before: join(out, "minigames-16-grade-antes.png"), after: join(out, "minigames-17-grade-vitoria.png")}
       : game.id === "oficina-dos-presentes"
-        ? {after: out + "minigames-18-oficina-vitoria.png"}
+        ? {after: join(out, "minigames-18-oficina-vitoria.png")}
         : {};
     if (shots.before) await page.screenshot({path: shots.before});
     await solve(game.puzzle, shots);

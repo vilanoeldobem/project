@@ -289,6 +289,19 @@ describe("minigame play events", () => {
     expect(known["minigame-sino-afinado"].has("win-hard")).toBe(false);
   });
 
+  it("restricts a mastery mission to its own difficulty", () => {
+    const known = knownEventsFor(STORY_CATALOG);
+    expect(known["minigame-grade-do-campanario-desafio"]).toEqual(new Set(["win-desafio"]));
+    expect(known["minigame-grade-do-campanario-normal"]).toEqual(new Set(["win-normal"]));
+  });
+
+  it("rejects a divergent mastery event at the route", async () => {
+    expect((await post([{ missionId: "minigame-grade-do-campanario-desafio", eventId: "win-normal" }])).status).toBe(400);
+    expect(db.sql("SELECT * FROM progress_events")).toHaveLength(0);
+    expect((await post([{ missionId: "minigame-grade-do-campanario-desafio", eventId: "win-desafio" }])).status).toBe(200);
+    expect((await progress()).xp).toBe(25);
+  });
+
   it("plans the play events, settles the mastery milestones and deduplicates a resend", () => {
     const games = ["sino-afinado", "fio-do-tempo", "treno-na-neve", "coro-dos-nomes", "mapa-das-estrelas"];
     const batch: Event[] = [

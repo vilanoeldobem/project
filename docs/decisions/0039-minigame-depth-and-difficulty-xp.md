@@ -37,11 +37,13 @@ jogos e das mecânicas foi delegada; os números de XP foram apresentados em tr�
    - **Oficina dos Presentes** (`oficina-dos-presentes`): encaixe real de peças de quatro células que giram, com
      contorno, sobreposição recusada, desfazer e conferir. Qualquer cobertura completa do contorno vence.
    - **Balança da Feira** (`balanca-da-feira`): uma porção pesa mais, a balança dá esquerda/direita/igual e o jogador
-     tem 2, 2 e 3 pesagens para apontar a porção certa; os pesos nunca aparecem.
+     tem 2, 2 e 3 pesagens para apontar a porção certa; os pesos nunca aparecem. Uma resposta final errada encerra a
+     rodada: o jogador recomeça pelo rodapé, nunca por tentativa e erro na mesma rodada.
 3. **Economia de XP aprovada (opção B).** Os quinze jogos antigos mantêm exatamente os valores atuais. Os três jogos
    novos pagam 30 XP na primeira vitória e, uma vez por jogo e dificuldade, 10 XP na Calma, 15 no Normal e 25 no
-   Desafio; a primeira vitória numa dificuldade paga a primeira vitória + a maestria daquela dificuldade. Eventos
-   continuam idempotentes; abrir, pausar, pular, recomeçar ou doar não paga XP.
+   Desafio; a primeira vitória numa dificuldade paga a primeira vitória + a maestria daquela dificuldade, e cada
+   missão de maestria aceita somente o seu `win-<dificuldade>`. Eventos continuam idempotentes; abrir, pausar, pular,
+   recomeçar ou doar não paga XP.
 
    | Jogo | 1ª vitória | Calma | Normal | Desafio | Total se dominar as três |
    |---|---:|---:|---:|---:|---:|
@@ -75,11 +77,13 @@ jogos e das mecânicas foi delegada; os números de XP foram apresentados em tr�
 - O manifesto canônico passa de 502 para 516 entradas e de 12.095 para 12.585 XP; o teto de nível sobe de 9/14 para
   13/19 (`attainableLevel`). O total sem as entradas `bough` passa de 12.010 para 12.500.
 - As grades densas não cabem em 44 px numa tela de 390 px: o Sudoku 9×9 usa ~38 px por célula e o nonograma 15×15
-  ~24,6 px; os dois atendem ao mínimo AA de 24×24 da WCAG 2.5.8. Todos os demais controles têm pelo menos 44 px; os
-  subtítulos e pistas não são alvos de toque. Se o dono exigir 44 px também nessas grades, as dificuldades 9×9 e 15×15
-  saem do telefone, o que contraria o pedido original.
-- A API já aceita os eventos; não há migration, coluna ou tabela nova. O progresso de quem já jogou é preservado: os
-  eventos antigos não são reescritos e os marcos novos liquidam no próximo evento de brincar.
+  ~24,6 px; os dois atendem ao mínimo AA de 24×24 da WCAG 2.5.8. O nonograma no celular mantém esse tamanho: a pista
+  da linha é lida por um seletor de linha, que move o cursor sem pintar, em vez de uma coluna fixa que reduziria as
+  células. Todos os demais controles têm pelo menos 44 px; os subtítulos e pistas não são alvos de toque. Se o dono
+  exigir 44 px também nessas grades, as dificuldades 9×9 e 15×15 saem do telefone, o que contraria o pedido original.
+- A API já aceita os eventos canônicos e agora restringe cada missão de maestria ao seu `win-<dificuldade>`; não há
+  migration, coluna ou tabela nova. O progresso de quem já jogou é preservado: os eventos antigos não são reescritos e
+  os marcos novos liquidam no próximo evento de brincar.
 - O tamanho da mudança pede o verificador de navegador de todos os jogos (`verify-indicator-signals.mjs`, 17 jogos de
   história) e o `verify-minigames.mjs` de 18 cartões/âncoras; o `verify.mjs` confirma que as três âncoras não mudam o
   orçamento de render.

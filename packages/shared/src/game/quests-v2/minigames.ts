@@ -207,6 +207,17 @@ export const MINIGAMES: readonly Minigame[] = [
 const BY_ID = new Map(MINIGAMES.map((entry) => [entry.id, entry]));
 export const gameById = (id: MinigameId): Minigame | undefined => BY_ID.get(id);
 
+/** Every play mission's accepted events; a mastery mission accepts only its own difficulty. */
+const MISSION_EVENTS = new Map<string, ReadonlySet<string>>();
+for (const entry of MINIGAMES) {
+  MISSION_EVENTS.set(entry.playMissionId, MINIGAME_EVENT_SET);
+  for (const difficulty of MINIGAME_DIFFICULTIES) {
+    if (entry.masteryXp?.[difficulty] === undefined) continue;
+    MISSION_EVENTS.set(`minigame-${entry.id}-${difficulty}`, new Set([`win-${difficulty}`]));
+  }
+}
+export const minigameMissionEvents = (missionId: string): ReadonlySet<string> | undefined => MISSION_EVENTS.get(missionId);
+
 const BY_TITLE = new Map(MINIGAMES.map((entry) => [entry.title, entry]));
 const ALIASES: Readonly<Record<string, MinigameId>> = {
   "sing-brasa-calm": "coro-dos-nomes",

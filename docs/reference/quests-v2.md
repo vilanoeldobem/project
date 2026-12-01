@@ -76,9 +76,10 @@ vazio.
 ## 5. API e dados
 
 Nenhuma migration, tabela ou coluna nova. `POST /progress/events` valida o catálogo unido, mantém a idempotência e
-grava apenas transições válidas de quest; missões rápidas continuam independentes de ordem. As missões de brincar
-aceitam `win`, `win-calma`, `win-normal` e `win-desafio`; os quatro marcos são derivados do progresso, não são
-eventos, e o replay do servidor os liquida pelo mesmo `applyEventIn` do cliente. O limite por conta subiu
+grava apenas transições válidas de quest; missões rápidas continuam independentes de ordem. A missão de primeira
+vitória aceita `win`, `win-calma`, `win-normal` e `win-desafio`; cada missão de maestria aceita apenas o seu
+`win-<dificuldade>`, e um evento de outra dificuldade é recusado. Os quatro marcos são derivados do progresso, não
+são eventos, e o replay do servidor os liquida pelo mesmo `applyEventIn` do cliente. O limite por conta subiu
 de 500 para 5.000 eventos porque a saga completa tem cerca de 1.500. Com a bandeira v2 desligada, eventos v2 do lote
 são ignorados e o resto é gravado; id desconhecido dá `400`.
 
@@ -121,7 +122,7 @@ Lacunas conhecidas, registradas pelos livros e ainda sem código:
 
 Cada jogo tem um ponto no chão derivado de um lugar existente, deslocado da frente do lugar para que a ação do
 próprio lugar continue alcançável. O marcador é um anel de luz sem colisor; a ação contextual única do HUD abre o
-jogo. O P09 e o verificador leem a mesma tabela `minigame-sites.ts`. O catálogo mostra uma capa vetorial de cada jogo, o cartão inteiro abre a partida e uma faixa de categorias acompanha a rolagem. Os tabuleiros da memória, da grade, das torres, da pintura, das lanternas, da oficina, da balança e do mosaico mostram a própria mecânica em vez de uma lista de botões: cartas que viram, números com candidatos e desfazer, pistas de visibilidade, pistas de linha e coluna com pintar/marcar vazio, lanternas que acendem passo a passo, peças que giram e encaixam, pesagens com pratos e telhas com prévia.
+jogo. O P09 e o verificador leem a mesma tabela `minigame-sites.ts`. O catálogo mostra uma capa vetorial de cada jogo, o cartão inteiro abre a partida e uma faixa de categorias acompanha a rolagem. Os tabuleiros da memória, da grade, das torres, da pintura, das lanternas, da oficina, da balança e do mosaico mostram a própria mecânica em vez de uma lista de botões: cartas que viram, números com candidatos e desfazer, pistas de visibilidade, pistas de linha e coluna com pintar/marcar vazio, lanternas que acendem passo a passo, peças que giram e encaixam, pesagens com pratos e telhas com prévia. No celular, o nonograma mantém o tabuleiro na largura inteira e oferece um seletor de linha que lê a pista sem pintar; a Balança encerra a rodada na resposta final errada, e o Mosaico aceita qualquer tabuleiro simétrico, inclusive uma telha sobre o eixo do espelho.
 
 | Jogo | Lugar | Anfitrião | Categoria |
 |---|---|---|---|

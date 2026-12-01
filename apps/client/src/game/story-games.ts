@@ -951,8 +951,13 @@ export const recallScore = (puzzle: RecallPuzzle, picks: readonly string[]): num
 };
 
 export const mosaicCorrect = (puzzle: MosaicPuzzle, chosen: readonly string[]): boolean => {
-  const lit = new Set(chosen);
-  return puzzle.solution.every((id) => lit.has(id)) && chosen.every((id) => puzzle.solution.includes(id));
+  const on = new Set([...puzzle.lit, ...chosen]);
+  if (!puzzle.solution.every((id) => on.has(id))) return false;
+  for (const id of chosen) {
+    const [, row, col] = id.split("-").map(Number);
+    if (!on.has(`m-${row}-${puzzle.size - 1 - col}`)) return false;
+  }
+  return true;
 };
 
 export const mosaicScore = (puzzle: MosaicPuzzle, chosen: readonly string[]): number =>
