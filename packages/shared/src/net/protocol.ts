@@ -2,15 +2,17 @@
  * Presence protocol (IMPL-0008), shared by the client and the `VillageRoom` Durable Object.
  *
  * What travels: an anonymous numeric id per connection (no name, no account, no device data) and the
- * avatar pose. No chat, no free text (minors: ECA Digital, LGPD). Messages are compact JSON arrays.
+ * avatar pose and quick-chat phrase codes. Free text never travels. Messages are compact JSON arrays.
  *
  *   client → server  ["p", x, z, yaw, speed]                 pose, ≤ 10 Hz, only when it changed
  *                    ["k", code]                             avatar look (one catalogue index per slot, IMPL-0010/0027)
  *                    ["a"]                                   the person clicked, tapped or typed; ≤ 1 per ACTIVE_MS
+ *                    ["c", code]                             a predefined quick-chat phrase
  *                    ["m", target, ticket]                   PROPOSTA (IMPL-0021): an administrator asks the room to remove
  *                                                            the connection `target`; see "Removal" below
  *                    "ping"                                  keep-alive (answered "pong" without waking the room)
- *   server → client  ["w", selfId, room]                     welcome
+ *   server → client  ["w", selfId, room, caps?]              welcome, with optional room capabilities
+ *                    ["c", senderId, code]                   a phrase broadcast within this room
  *                    ["s", tickMs, [[id, x, z, yaw, speed, ageMs], …]]  poses that changed since the last tick
  *                    ["k", id, code]                          someone's look (on change; all of them on join)
  *                    ["l", id]                                someone left
@@ -75,12 +77,20 @@ export interface Pose {
 /** [id, x, z, yaw, speed, ageMs]: pose and how long before the tick it was accepted. */
 export type PoseEntry = [number, number, number, number, number, number];
 
+export const CHAT_PHRASES = ["Olá!", "Boas festas!", "Vamos explorar a Vila?", "Alguém quer jogar?", "Obrigado!", "Até logo!"] as const;
+export const CHAT_INTERVAL_MS = 3_000;
+const isChatCode = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value < CHAT_PHRASES.length;
+
+export const encodeChat = (code: number): string | null => isChatCode(code) ? JSON.stringify(["c", code]) : null;
+
 export type ServerMessage =
   | { t: "w"; id: number; room: number; caps?: readonly string[] }
   | { t: "s"; tick: number; poses: PoseEntry[] }
   | { t: "k"; id: number; look: Look }
   | { t: "f"; id: number; skin: FullSkinRef | null }
   | { t: "l"; id: number }
+  | { t: "c"; id: number; code: number }
   /** Answer to ["m", target, ticket]: `ok` only when the room closed `target` with `CLOSE_REMOVED`. */
   | { t: "m"; target: number; ok: boolean };
 
@@ -89,10 +99,12 @@ export type ClientMessage =
   | { t: "k"; look: Look }
   | { t: "f"; skin: FullSkinRef | null }
   | { t: "a" }
-  | { t: "m"; target: number; ticket: string };
+  | { t: "m"; target: number; ticket: string }
+  | { t: "c"; code: number };
 
 /** Welcome capability: the room understands ["f", …] full-skin messages (IMPL-0040). */
 export const SKIN_CAP = "skins";
+export const CHAT_CAP = "chat";
 
 const q = (n: number) => Math.round(n * 100) / 100;
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -194,6 +206,14 @@ export function decodeRemove(raw: string): { target: number; ticket: string } | 
 export function decodeClient(raw: string): ClientMessage | null {
   if (raw.length > MAX_MESSAGE_BYTES) return null;
   if (raw === ACTIVE_MESSAGE) return { t: "a" };
+  if (raw.startsWith('["c"')) {
+    try {
+      const m = JSON.parse(raw) as unknown[];
+      return m.length === 2 && isChatCode(m[1]) ? { t: "c", code: m[1] } : null;
+    } catch {
+      return null;
+    }
+  }
   if (raw.startsWith('["m"')) {
     const remove = decodeRemove(raw);
     return remove ? { t: "m", ...remove } : null;
@@ -225,6 +245,7 @@ export function encodeServer(m: ServerMessage): string {
   if (m.t === "k") return JSON.stringify(["k", m.id, lookCode(m.look)]);
   if (m.t === "w") return JSON.stringify(["w", m.id, m.room, ...(m.caps?.length ? [m.caps] : [])]);
   if (m.t === "f") return JSON.stringify(m.skin ? ["f", m.id, m.skin.slug, m.skin.hash] : ["f", m.id, null]);
+  if (m.t === "c") return JSON.stringify(["c", m.id, m.code]);
   if (m.t === "l") return JSON.stringify(["l", m.id]);
   if (m.t === "m") return JSON.stringify(["m", m.target, m.ok ? 1 : 0]);
   return JSON.stringify(["s", m.tick, m.poses.map((p) => [p[0], q(p[1]), q(p[2]), q(p[3]), q(p[4]), Math.round(p[5])])]);
@@ -240,7 +261,8 @@ export function decodeServer(raw: string): ServerMessage | null {
   if (!Array.isArray(m)) return null;
   const num = (v: unknown) => typeof v === "number" && Number.isFinite(v);
   if (m[0] === "w" && num(m[1]) && num(m[2])) {
-    const caps = Array.isArray(m[3]) ? (m[3] as unknown[]).filter((c): c is string => c === SKIN_CAP) : undefined;
+    const advertised = m[3] === 1 ? [CHAT_CAP] : m[3];
+    const caps = Array.isArray(advertised) ? advertised.filter((c): c is string => c === SKIN_CAP || c === CHAT_CAP) : undefined;
     return { t: "w", id: m[1], room: m[2], ...(caps?.length ? { caps } : {}) };
   }
   if (m[0] === "f" && num(m[1])) {
@@ -248,6 +270,9 @@ export function decodeServer(raw: string): ServerMessage | null {
     const skin = m.length === 4 ? validSkin(m[2], m[3]) : null;
     return skin ? { t: "f", id: m[1], skin } : null;
   }
+  if (m[0] === "c") return m.length === 3 && isConnectionId(m[1]) && isChatCode(m[2])
+    ? { t: "c", id: m[1], code: m[2] }
+    : null;
   if (m[0] === "l" && num(m[1])) return { t: "l", id: m[1] };
   if (m[0] === "m") return m.length === 3 && isConnectionId(m[1]) && (m[2] === 0 || m[2] === 1) ? { t: "m", target: m[1], ok: m[2] === 1 } : null;
   if (m[0] === "k" && num(m[1])) {

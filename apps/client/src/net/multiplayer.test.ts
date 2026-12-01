@@ -14,6 +14,7 @@ import {
   REMOVED_HOLD_MS,
   resetRemotes,
   sampleRemotes,
+  sendChat,
   useNet,
 } from "./multiplayer";
 
@@ -145,6 +146,25 @@ describe("presence connection (idle timeout, IMPL-0014)", () => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
+
+  it.each(['["w",7,0,1]', '["w",7,0,["skins","chat"]]'])(
+    "uses quick chat only after a capable welcome (%s) and clears it when the link ends",
+    (welcome) => {
+      latest().welcome();
+      expect(sendChat(0)).toBe(false);
+      latest().onmessage?.({ data: welcome });
+      expect(sendChat(99)).toBe(false);
+      expect(sendChat(0)).toBe(true);
+      expect(latest().sent).toContain('["c",0]');
+      latest().onmessage?.({ data: '["c",7,0]' });
+      latest().onmessage?.({ data: '["c",9,1]' });
+      latest().onmessage?.({ data: '["c",9,"texto livre"]' });
+      expect(useNet.getState().chat).toMatchObject([{ own: true, code: 0 }, { own: false, code: 1 }]);
+      latest().end(CLOSE_IDLE);
+      expect(useNet.getState().chat).toEqual([]);
+      expect(sendChat(0)).toBe(false);
+    },
+  );
 
   it("does not reconnect by itself after an idle close; the next click or key reconnects once", () => {
     latest().welcome();

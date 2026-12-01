@@ -114,6 +114,17 @@ kbd {
 .hud__nav { flex: 1 1 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 6px; }
 .hud__group { position: relative; display: flex; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
 .hud__system { justify-content: flex-end; }
+.room-chat summary { list-style: none; cursor: pointer; }
+.room-chat summary::-webkit-details-marker { display: none; }
+.room-chat__panel {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 2;
+  width: min(320px, calc(100vw - 56px)); padding: 10px; border-radius: 12px;
+  background: var(--cream); color: var(--pine); border: 2px solid var(--gold); box-shadow: var(--shadow);
+}
+.room-chat__log { max-height: min(190px, 35vh); overflow-y: auto; overflow-wrap: anywhere; }
+.room-chat__log p { margin: 0 0 6px; }
+.room-chat__panel form { display: flex; gap: 6px; }
+.room-chat__panel select { flex: 1; min-width: 0; }
 .hud__paths .btn--chip { font-weight: 900; }
 .hud .btn--chip:hover:not(:disabled) { border-color: var(--gold); }
 /* Chips of the HUD: one height (a 44 px touch target), icon first, label when there is room. */

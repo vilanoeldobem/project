@@ -20,7 +20,7 @@
  */
 import { DurableObject } from "cloudflare:workers";
 
-import { CLOSE_ABUSE, CLOSE_FULL, CLOSE_IDLE, CLOSE_REMOVED, encodeServer, SKIN_CAP, TICK_MS } from "@vila/shared/net/protocol";
+import { CHAT_CAP, CLOSE_ABUSE, CLOSE_FULL, CLOSE_IDLE, CLOSE_REMOVED, encodeServer, SKIN_CAP, TICK_MS } from "@vila/shared/net/protocol";
 import { type Env, idleTimeoutMs, presenceModerationEnabled } from "./env";
 import { consumeTicket, REMOVAL_WARMUP_MS } from "./moderation";
 import { type RemovalRequest, RoomState } from "./room";
@@ -76,7 +76,7 @@ export class VillageRoom extends DurableObject<Env> {
     }
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment({ id, room, seen: now } satisfies Attachment);
-    server.send(encodeServer({ t: "w", id, room, caps: [SKIN_CAP] }));
+    server.send(encodeServer({ t: "w", id, room, caps: [SKIN_CAP, CHAT_CAP] }));
     server.send(encodeServer({ t: "s", tick: now, poses: this.state.flush(now, true) }));
     for (const { id: who, look } of this.state.flushLooks(true)) server.send(encodeServer({ t: "k", id: who, look }));
     for (const { id: who, skin } of this.state.flushSkins(true)) server.send(encodeServer({ t: "f", id: who, skin }));
@@ -98,7 +98,10 @@ export class VillageRoom extends DurableObject<Env> {
     }
     const seen = this.state.activeAt(a.id);
     if (seen !== undefined && seen - (a.seen ?? 0) >= STAMP_MS) ws.serializeAttachment({ ...a, seen } satisfies Attachment);
-    if (typeof result === "object") await this.removeOnRequest(ws, a, result);
+    if (typeof result === "object") {
+      if ("code" in result) this.broadcast(encodeServer({ t: "c", id: a.id, code: result.code }));
+      else await this.removeOnRequest(ws, a, result);
+    }
   }
 
   /**

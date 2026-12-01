@@ -208,7 +208,7 @@ export function EnvironmentSettings() {
           Ver quem está na praça agora (e aparecer para eles)
         </label>
         <p className="note">
-          Sem nomes e sem conversa: só bonecos anônimos andando. {NET_NOTE[net.status]}
+          Os visitantes são anônimos. O chat da sala usa frases prontas. {NET_NOTE[net.status]}
         </p>
       </fieldset>
       <fieldset className="env-fieldset">
